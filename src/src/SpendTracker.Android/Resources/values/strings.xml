@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Kasownik</string>
+    <string name="amount_hint">Amount</string>
+    <string name="add_button">Add</string>
+    <string name="category_label">Category</string>
+    <string name="description_hint">Description (optional)</string>
+    <string name="widget_button">+ zł</string>
+    <string name="current_month">Current month</string>
+    <string name="create_confirm">Create</string>
+    <string name="create_cancel">Cancel</string>
+    <string name="regular_payments">Regular payments</string>
+    <string name="amount_box_hint">0,00</string>
+    <string name="save_amount">Save the amount</string>
+    <string name="newer_month">Newer month</string>
+    <string name="older_month">Older month</string>
+    <string name="back_to_current">Back to current</string>
+</resources>

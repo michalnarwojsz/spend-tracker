@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="screen">#0F1410</color>
+    <color name="text_primary">#E3EAE3</color>
+    <color name="text_secondary">#A3B0A5</color>
+    <color name="text_error">#F2B8B5</color>
+    <color name="brand">#81C784</color>
+    <color name="card_start">#2F7A34</color>
+    <color name="card_end">#12401F</color>
+    <color name="tonal">#223B26</color>
+    <color name="on_tonal">#BFE6C1</color>
+    <color name="tonal_ripple">#33BFE6C1</color>
+    <color name="refresh_circle">#223B26</color>
+    <color name="surface">#1A211B</color>
+    <color name="divider">#1FFFFFFF</color>
+    <color name="card_past_start">#4A5A50</color>
+    <color name="card_past_end">#2A362F</color>
+</resources>

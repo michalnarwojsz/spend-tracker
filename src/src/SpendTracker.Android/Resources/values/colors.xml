@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="screen">#F4F7F3</color>
+    <color name="text_primary">#17211A</color>
+    <color name="text_secondary">#5C6B60</color>
+    <color name="text_error">#B3261E</color>
+    <color name="brand">#2E7D32</color>
+    <color name="card_start">#388E3C</color>
+    <color name="card_end">#17592B</color>
+    <color name="on_card">#FFFFFF</color>
+    <color name="on_card_soft">#D6FFFFFF</color>
+    <color name="card_badge">#33FFFFFF</color>
+    <color name="card_ripple">#40FFFFFF</color>
+    <color name="tonal">#D9EDDA</color>
+    <color name="on_tonal">#14501A</color>
+    <color name="tonal_ripple">#3314501A</color>
+    <color name="refresh_circle">#FFFFFF</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="divider">#14000000</color>
+    <color name="on_payment_box">#3A2A00</color>
+    <color name="payment_box_hint">#733A2A00</color>
+    <color name="card_past_start">#6B7F72</color>
+    <color name="card_past_end">#3F5046</color>
+</resources>

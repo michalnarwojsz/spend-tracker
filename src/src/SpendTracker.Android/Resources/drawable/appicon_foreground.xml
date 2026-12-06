@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  App icon: a red Polish ticket validator ("kasownik") on a yellow frame.
+  Canvas is the adaptive icon's 108x108; the device stays inside the 66dp safe circle in the middle.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Shadow on the yellow frame -->
+    <path
+        android:fillColor="#E0A800"
+        android:pathData="M40,32 H68 A6,6 0 0 1 74,38 V76 A6,6 0 0 1 68,82 H40 A6,6 0 0 1 34,76 V38 A6,6 0 0 1 40,32 Z" />
+
+    <!-- Body -->
+    <path
+        android:fillColor="#D32F2F"
+        android:pathData="M40,28 H68 A6,6 0 0 1 74,34 V72 A6,6 0 0 1 68,78 H40 A6,6 0 0 1 34,72 V34 A6,6 0 0 1 40,28 Z" />
+
+    <!-- Ribbed base -->
+    <path
+        android:fillColor="#B71C1C"
+        android:pathData="M34,67 H74 V72 A6,6 0 0 1 68,78 H40 A6,6 0 0 1 34,72 Z" />
+    <path
+        android:strokeColor="#8E1515"
+        android:strokeWidth="1.2"
+        android:strokeLineCap="round"
+        android:pathData="M40,70 V75 M44,70 V75 M48,70 V75 M52,70 V75 M56,70 V75 M60,70 V75 M64,70 V75 M68,70 V75" />
+
+    <!-- Lights: bezels, then lenses. Left one is off, right one is lit green. -->
+    <path
+        android:fillColor="#E85B5B"
+        android:pathData="M40,39 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 M58,39 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+    <path
+        android:fillColor="#FFD6D6"
+        android:pathData="M41.8,39 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" />
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M59.8,39 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" />
+
+    <!-- Ticket slot -->
+    <path
+        android:fillColor="#9A1414"
+        android:pathData="M46,50 H62 A5,5 0 0 1 62,60 H46 A5,5 0 0 1 46,50 Z" />
+    <path
+        android:fillColor="#2B0505"
+        android:pathData="M47,54 H61 A1,1 0 0 1 61,56 H47 A1,1 0 0 1 47,54 Z" />
+</vector>

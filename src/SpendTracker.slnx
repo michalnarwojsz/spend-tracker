@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SpendTracker.Android/SpendTracker.Android.csproj" />
+    <Project Path="src/SpendTracker.Core/SpendTracker.Core.csproj" />
+    <Project Path="src/SpendTracker.GoogleSheets/SpendTracker.GoogleSheets.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SpendTracker.Core.Tests/SpendTracker.Core.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/SpendTracker.Cli/SpendTracker.Cli.csproj" />
+  </Folder>
+</Solution>

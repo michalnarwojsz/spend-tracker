@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:minHeight="60dp"
+    android:orientation="horizontal"
+    android:paddingStart="20dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="16dp"
+    android:paddingBottom="8dp">
+    <TextView
+        android:id="@+id/payment_name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="@color/text_primary"
+        android:textSize="15sp" />
+    <EditText
+        android:id="@+id/payment_amount"
+        android:layout_width="112dp"
+        android:layout_height="44dp"
+        android:layout_marginStart="12dp"
+        android:digits="0123456789.,"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center_vertical|end"
+        android:hint="@string/amount_box_hint"
+        android:imeOptions="actionDone"
+        android:importantForAutofill="no"
+        android:inputType="numberDecimal"
+        android:maxLength="10"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:singleLine="true"
+        android:textColor="@color/on_payment_box"
+        android:textColorHint="@color/payment_box_hint"
+        android:textSize="16sp" />
+    <!-- Shown only while the box holds a typed amount. -->
+    <FrameLayout
+        android:id="@+id/payment_action"
+        android:layout_width="40dp"
+        android:layout_height="44dp"
+        android:layout_marginStart="8dp"
+        android:visibility="gone">
+        <ImageView
+            android:id="@+id/payment_save"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_gravity="center"
+            android:background="@drawable/round_ripple"
+            android:clickable="true"
+            android:contentDescription="@string/save_amount"
+            android:focusable="true"
+            android:padding="8dp"
+            android:src="@drawable/ic_check"
+            android:tint="@color/on_tonal" />
+        <ProgressBar
+            android:id="@+id/payment_saving"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_gravity="center"
+            android:indeterminateTint="@color/brand"
+            android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>

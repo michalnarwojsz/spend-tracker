@@ -55,3 +55,8 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Spend Tracker: private files and local-only docs
+src/src/SpendTracker.Android/Assets/service-account.json
+src/src/SpendTracker.Android/Assets/appsettings.json
+src/docs/superpowers/
