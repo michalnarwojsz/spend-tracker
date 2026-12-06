@@ -1,4 +1,4 @@
-using Android.Content.PM;
+﻿using Android.Content.PM;
 using Android.Views;
 using Android.Views.InputMethods;
 using Android.Window;
@@ -11,7 +11,7 @@ namespace SpendTracker.Android;
     Label = "@string/app_name",
     // Its own task, so the pop-up shows over whatever is on the screen and never pulls the landing screen up with it.
     TaskAffinity = "com.spendtracker.app.popup",
-    Theme = "@android:style/Theme.DeviceDefault.Dialog",
+    Theme = "@android:style/Theme.DeviceDefault.Dialog.NoActionBar",
     ExcludeFromRecents = true,
     // One pop-up at most: a second tap on the widget shows the open one instead of stacking a new one.
     LaunchMode = LaunchMode.SingleTask,
@@ -38,6 +38,7 @@ public class AddSpendActivity : Activity
     {
         base.OnCreate(savedInstanceState);
         SetContentView(Resource.Layout.activity_add_spend);
+        SetWidth();
 
         _category = FindViewById<Spinner>(Resource.Id.category)!;
         _amount = FindViewById<EditText>(Resource.Id.amount)!;
@@ -58,6 +59,25 @@ public class AddSpendActivity : Activity
         _amount.EditorAction += OnEditorAction;
         _description.EditorAction += OnEditorAction;
         _amount.RequestFocus();
+    }
+
+    public override void OnConfigurationChanged(global::Android.Content.Res.Configuration newConfig)
+    {
+        base.OnConfigurationChanged(newConfig);
+        SetWidth();
+    }
+
+    /// <summary>
+    /// A dialog with no title bar is only as wide as its content, which would cut the longest category name.
+    /// Most of the screen width leaves room for it.
+    /// </summary>
+    private void SetWidth()
+    {
+        var metrics = Resources?.DisplayMetrics;
+        if (metrics is not null)
+        {
+            Window?.SetLayout((int)(metrics.WidthPixels * 0.9), ViewGroup.LayoutParams.WrapContent);
+        }
     }
 
     private SpendCategory SelectedCategory

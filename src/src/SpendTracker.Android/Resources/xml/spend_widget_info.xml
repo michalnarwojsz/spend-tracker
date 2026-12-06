@@ -6,5 +6,6 @@
     android:targetCellHeight="1"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_spend"
+    android:previewLayout="@layout/widget_spend"
     android:resizeMode="none"
     android:widgetCategory="home_screen" />
