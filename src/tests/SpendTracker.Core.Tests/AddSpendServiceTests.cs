@@ -42,6 +42,22 @@ public class AddSpendServiceTests
         Assert.Equal([(December, B, 42, 12.5m, (string?)null)], _sheet.Writes);
     }
 
+    [Theory]
+    [MemberData(nameof(AllCategories))]
+    public async Task Reads_the_sheet_once_before_writing(SpendCategory category)
+    {
+        Fill(_sheet.AddSheet(December), category.AmountColumn, 4, 10);
+
+        var result = await Add(category, "3", "note");
+
+        Assert.Equal(AddSpendStatus.Saved, result.Status);
+        Assert.Equal(11, result.Row);
+        Assert.Equal(1, _sheet.ReadCount);
+        Assert.Equal(1, _sheet.WriteAttempts);
+    }
+
+    public static TheoryData<SpendCategory> AllCategories() => new(SpendCategory.All);
+
     [Fact]
     public async Task Empty_column_writes_row_4()
     {

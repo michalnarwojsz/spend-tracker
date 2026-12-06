@@ -29,27 +29,30 @@ public sealed class AddSpendService(ISpendSheet sheet, TimeProvider clock)
         int row;
         try
         {
+            // One read holds everything the checks need: the header, the total formula and the used rows.
+            var firstColumn = Math.Min(category.DescriptionColumn ?? category.AmountColumn, category.HeaderColumn);
+            var lastColumn = Math.Max(category.AmountColumn, category.HeaderColumn);
+            var rows = await sheet.ReadColumnsAsync(sheetName, firstColumn, lastColumn, ct);
+            SheetCell Cell(int column, int cellRow) => CellAt(rows, firstColumn, column, cellRow);
+
             // The header proves the column still holds this category, so an amount never lands in the wrong column.
-            var header = await sheet.ReadCellsAsync(sheetName, category.HeaderColumn, SpendCategory.HeaderRow, SpendCategory.HeaderRow, ct);
-            if (!string.Equals(First(header).Trim(), category.Header, StringComparison.Ordinal))
+            if (!string.Equals(Cell(category.HeaderColumn, SpendCategory.HeaderRow).Entered.Trim(), category.Header, StringComparison.Ordinal))
             {
                 return new AddSpendResult(AddSpendStatus.HeaderUnexpected, sheetName, category);
             }
 
-            var totalFormula = await sheet.ReadCellsAsync(sheetName, category.AmountColumn, 1, 1, ct);
-            if (!TotalRange.TryGetLastRow(First(totalFormula), category.AmountLetter, out var lastRow))
+            if (!TotalRange.TryGetLastRow(Cell(category.AmountColumn, SheetLayout.TotalsRow).Entered, category.AmountLetter, out var lastRow))
             {
                 return new AddSpendResult(AddSpendStatus.TotalFormulaUnexpected, sheetName, category);
             }
 
-            var amounts = await sheet.ReadCellsAsync(sheetName, category.AmountColumn, TotalRange.FirstRow, lastRow, ct);
-            var descriptions = category.DescriptionColumn is { } descriptionColumn
-                ? await sheet.ReadCellsAsync(sheetName, descriptionColumn, TotalRange.FirstRow, lastRow, ct)
-                : null;
+            var cells = Enumerable.Range(TotalRange.FirstRow, lastRow - TotalRange.FirstRow + 1)
+                .Select(cellRow => (
+                    Amount: Cell(category.AmountColumn, cellRow),
+                    Description: category.DescriptionColumn is { } descriptionColumn ? Cell(descriptionColumn, cellRow).Entered : ""))
+                .ToList();
 
-            var backgrounds = await sheet.ReadBackgroundsAsync(sheetName, category.AmountColumn, TotalRange.FirstRow, lastRow, ct);
-
-            row = NextFreeRow(amounts, descriptions, backgrounds);
+            row = NextFreeRow(cells);
             if (row > lastRow)
             {
                 return new AddSpendResult(AddSpendStatus.ColumnFull, sheetName, category);
@@ -121,20 +124,19 @@ public sealed class AddSpendService(ISpendSheet sheet, TimeProvider clock)
         return oneLine.Length == 0 ? null : oneLine;
     }
 
-    private static string First(IReadOnlyList<string> cells) => cells.Count > 0 ? cells[0] : "";
-
     /// <summary>
     /// The row below the last used row, so a new payment always goes to the bottom of the column. A row is
     /// used when its amount cell holds anything (a formula or text too), when its description is filled
     /// (a payment with no amount yet), or when its amount cell has a regular payment's color, even empty.
     /// </summary>
-    private static int NextFreeRow(IReadOnlyList<string> amounts, IReadOnlyList<string>? descriptions, IReadOnlyList<string> backgrounds)
+    private static int NextFreeRow(IReadOnlyList<(SheetCell Amount, string Description)> cells)
     {
-        for (var index = amounts.Count - 1; index >= 0; index--)
+        for (var index = cells.Count - 1; index >= 0; index--)
         {
-            if (!string.IsNullOrWhiteSpace(amounts[index])
-                || (descriptions is not null && index < descriptions.Count && !string.IsNullOrWhiteSpace(descriptions[index]))
-                || (index < backgrounds.Count && SheetLayout.IsRegularPaymentColor(backgrounds[index])))
+            var (amount, description) = cells[index];
+            if (!string.IsNullOrWhiteSpace(amount.Entered)
+                || !string.IsNullOrWhiteSpace(description)
+                || SheetLayout.IsRegularPaymentColor(amount.Background))
             {
                 return TotalRange.FirstRow + index + 1;
             }
@@ -143,12 +145,19 @@ public sealed class AddSpendService(ISpendSheet sheet, TimeProvider clock)
         return TotalRange.FirstRow;
     }
 
+    /// <summary>One cell of a read that started at <paramref name="firstColumn"/>; a cell left out of the read is empty.</summary>
+    private static SheetCell CellAt(IReadOnlyList<IReadOnlyList<SheetCell>> rows, int firstColumn, int column, int row)
+    {
+        var index = column - firstColumn;
+        return row - 1 < rows.Count && index >= 0 && index < rows[row - 1].Count ? rows[row - 1][index] : SheetCell.Empty;
+    }
+
     private async Task<AddSpendStatus> CheckUnclearWriteAsync(string sheetName, int column, int row, decimal amount, CancellationToken ct)
     {
         string cell;
         try
         {
-            cell = First(await sheet.ReadCellsAsync(sheetName, column, row, row, ct));
+            cell = CellAt(await sheet.ReadColumnsAsync(sheetName, column, column, ct), column, column, row).Entered;
         }
         catch (Exception e) when (e is SheetNotFoundException or SheetAccessDeniedException or SheetUnavailableException)
         {

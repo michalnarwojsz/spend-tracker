@@ -4,18 +4,11 @@ namespace SpendTracker.Core;
 public interface ISpendSheet
 {
     /// <summary>
-    /// The cells of one column from <paramref name="firstRow"/> to <paramref name="lastRow"/> as entered:
-    /// formulas as text, numbers in invariant format, empty cells as "".
-    /// Always returns lastRow - firstRow + 1 items.
+    /// The cells of the given columns from row 1 down, in one read: what was entered, what is shown and the
+    /// background. Item 0 is row 1. Every row has lastColumn - firstColumn + 1 cells. Empty rows at the end
+    /// may be left out.
     /// </summary>
-    Task<IReadOnlyList<string>> ReadCellsAsync(string sheetName, int column, int firstRow, int lastRow, CancellationToken ct);
-
-    /// <summary>
-    /// The background color of each cell of one column, from <paramref name="firstRow"/> to <paramref name="lastRow"/>,
-    /// written like "#fff2cc" in lower case. A cell with no color gives "#ffffff".
-    /// Always returns lastRow - firstRow + 1 items.
-    /// </summary>
-    Task<IReadOnlyList<string>> ReadBackgroundsAsync(string sheetName, int column, int firstRow, int lastRow, CancellationToken ct);
+    Task<IReadOnlyList<IReadOnlyList<SheetCell>>> ReadColumnsAsync(string sheetName, int firstColumn, int lastColumn, CancellationToken ct);
 
     /// <summary>
     /// Writes a number into <paramref name="amountColumn"/> and, when <paramref name="description"/> is given,

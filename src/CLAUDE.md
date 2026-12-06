@@ -10,7 +10,6 @@ Read these before changing behaviour. They hold decisions the user already appro
 - `docs/superpowers/specs/2026-12-01-spend-widget-design.md`: design, goals, anti-goals
 - `docs/superpowers/plans/2026-12-01-spend-widget-mvp.md`: implementation plan (Tasks 1–6)
 - `docs/sheet-format.md`: the spreadsheet layout (columns, totals, color codes, new-month rules). It is the reference for any code that reads or writes the sheet.
-- `CONTINUE-HERE.md`: the current state of the work, decisions you must not reopen, and where the last session stopped.
 
 ## Commands
 
@@ -46,7 +45,7 @@ Projects, layered so the rules stay in plain, testable .NET:
   - `RegularPaymentsService` handles columns H/J.
 
   Each service talks to the spreadsheet only through a narrow interface (`ISpendSheet`, `IMonthSheets`, `IRegularPaymentsSheet`) and takes a `TimeProvider` for the current date. Status enums plus `*Messages` classes turn results into user-facing text: English text, amounts in Polish style (`12,50 zł`), formatted in code rather than with `pl-PL` culture.
-- **`SpendTracker.GoogleSheets`**: implements the Core interfaces with `Google.Apis.Sheets.v4`. `GoogleSpreadsheet` holds the service-account login and turns Google errors into the three Core exceptions:
+- **`SpendTracker.GoogleSheets`**: implements the Core interfaces with `Google.Apis.Sheets.v4`. Keep the number of calls low, since every call is a round trip on mobile data. A save from the pop-up is 4 calls: one read of the category's columns (values, shown text and backgrounds together), one read of the sheet id plus the number format above, the write, and one read of the new total. Reads do not list the sheets first: Google refuses a range on a missing sheet with 400, and only then does `GoogleSpreadsheet.GetRangeAsync` list the sheets to raise `SheetNotFoundException`. `GoogleSpreadsheet` holds the service-account login and turns Google errors into the three Core exceptions:
   - `SheetNotFoundException`
   - `SheetAccessDeniedException` (401/403/404, refused token)
   - `SheetUnavailableException` (anything else, where the outcome may be unknown)
@@ -63,9 +62,21 @@ Projects, layered so the rules stay in plain, testable .NET:
 
 ## Rules from the user
 
-- Do not reopen the decisions listed in `CONTINUE-HERE.md`. These include plain .NET Android, the service-account key packed into the APK, and the project split.
+- Do not reopen these decisions:
+  - Plain .NET for Android in C#, not .NET MAUI. IDE: JetBrains Rider.
+  - Spreadsheet access through a Google service account whose key file is packed into the app.
+  - The project split: rules in a plain C# library with xUnit tests, Google access in its own library, the Android project holds only UI, a console tool runs the flows from the PC.
+  - A missing month sheet, a full column, no network, or an unexpected total formula all mean: write nothing and tell the user.
+  - Messages in English, amounts in Polish style (`12,50 zł`) formatted in code, not with the device's `pl-PL` culture.
+  - If Google refuses the robot account's sign-in, the result is "no access", not "could not reach".
+  - If the amount is written but copying the currency look fails, the flow checks the cell again and never says "nothing was saved".
+- Facts the user confirmed: the spreadsheet is a native Google Sheets document in the user's personal Google account, and only the user edits it, by hand or through the app, never both at the same moment.
 - The design and plan docs stay on disk and are never committed unless the user asks. **Never commit `service-account.json`, `appsettings.json`, or the spreadsheet id.**
 - **Never read or write `appsettings.json` or `service-account.json`**, with any tool. This includes shell commands such as `cat`, `type`, `Get-Content`, `cp`, `echo >` or `git add`. `.claude/settings.json` blocks the file tools. It cannot reliably block shell commands, so this rule covers them. Passing the key file's *path* to the console tool or to a build is allowed, because the program reads the file and you do not. If a task needs these files created or changed, tell the user what to do and let them do it.
 - Do all testing against the copy spreadsheet. Switch to the real one only when the user says the checks are fine.
 - Stop and hand over to the user for steps that need them: Google Cloud console setup, USB debugging on the phone.
 - If a command from the plan behaves differently on this PC, report it instead of guessing.
+
+## Open points
+
+- The first amount of a month goes to row 4 and gets no currency look, because there is no amount cell above it to copy the format from. Check how it shows on the copy spreadsheet before deciding on a fix.

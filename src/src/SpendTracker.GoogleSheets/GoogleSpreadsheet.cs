@@ -1,9 +1,11 @@
-﻿using System.Net;
+﻿using System.Globalization;
+using System.Net;
 using Google;
 using Google.Apis.Auth.OAuth2;
 using Google.Apis.Auth.OAuth2.Responses;
 using Google.Apis.Services;
 using Google.Apis.Sheets.v4;
+using Google.Apis.Sheets.v4.Data;
 using SpendTracker.Core;
 
 namespace SpendTracker.GoogleSheets;
@@ -92,6 +94,82 @@ public sealed class GoogleSpreadsheet
     }
 
     /// <summary>
+    /// Reads one range with spreadsheets.get, so the cells and their look come back in a single call.
+    /// There is no separate check that the sheet exists: Google refuses a range on a missing sheet, and
+    /// only then is the list of sheets read to tell a missing sheet from any other refusal.
+    /// </summary>
+    internal async Task<Spreadsheet> GetRangeAsync(string sheetName, string range, string fields, CancellationToken ct)
+    {
+        var request = GetService().Spreadsheets.Get(Id);
+        request.Ranges = new[] { range };
+        request.Fields = fields;
+        try
+        {
+            return await request.ExecuteAsync(ct);
+        }
+        catch (GoogleApiException e) when (e.HttpStatusCode == HttpStatusCode.BadRequest)
+        {
+            // "Unable to parse range" is what Google answers for a sheet name it does not have.
+            var tabs = await ListTabsAsync(ct);
+            if (!tabs.Any(tab => string.Equals(tab.Title, sheetName, StringComparison.Ordinal)))
+            {
+                throw new SheetNotFoundException(sheetName);
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The cells of the given columns from row 1 down, in one call. Item 0 is row 1. Every row has
+    /// lastColumn - firstColumn + 1 cells. Empty rows at the end may be left out.
+    /// </summary>
+    internal async Task<IReadOnlyList<IReadOnlyList<SheetCell>>> ReadColumnsAsync(string sheetName, int firstColumn, int lastColumn, CancellationToken ct)
+    {
+        var response = await GetRangeAsync(
+            sheetName,
+            Range(sheetName, SheetLayout.Letter(firstColumn), SheetLayout.Letter(lastColumn)),
+            "sheets.data.rowData.values(userEnteredValue,formattedValue,effectiveFormat.backgroundColor)",
+            ct);
+
+        var width = lastColumn - firstColumn + 1;
+        var result = new List<IReadOnlyList<SheetCell>>();
+        var rows = response.Sheets is { Count: > 0 } sheets && sheets[0].Data is { Count: > 0 } data ? data[0].RowData : null;
+        foreach (var row in rows ?? [])
+        {
+            // Google leaves out cells that have nothing to report, so every row starts as empty cells.
+            var cells = new SheetCell[width];
+            Array.Fill(cells, SheetCell.Empty);
+            for (var index = 0; row?.Values is { } values && index < values.Count && index < width; index++)
+            {
+                if (values[index] is { } cell)
+                {
+                    cells[index] = new SheetCell(
+                        Entered(cell.UserEnteredValue),
+                        cell.FormattedValue ?? "",
+                        cell.EffectiveFormat?.BackgroundColor is { } color ? Hex(color) : SheetLayout.NoColor);
+                }
+            }
+
+            result.Add(cells);
+        }
+
+        return result;
+    }
+
+    /// <summary>What was typed into the cell: a formula as text, a number in invariant format, or "" when empty.</summary>
+    private static string Entered(ExtendedValue? value) => value switch
+    {
+        null => "",
+        { FormulaValue: { } formula } => formula,
+        // Sheets keeps about 15 digits of a number, which is what this conversion keeps too.
+        { NumberValue: { } number } => ((decimal)number).ToString(CultureInfo.InvariantCulture),
+        { StringValue: { } text } => text,
+        { BoolValue: { } flag } => flag ? "TRUE" : "FALSE",
+        _ => "",
+    };
+
+    /// <summary>
     /// The background color of each cell of one column, from <paramref name="firstRow"/> to <paramref name="lastRow"/>,
     /// written like "#fff2cc". A cell with no color gives <see cref="SheetLayout.NoColor"/>.
     /// </summary>
@@ -125,7 +203,7 @@ public sealed class GoogleSpreadsheet
         => $"'{sheetName.Replace("'", "''")}'!{firstCell}:{lastCell}";
 
     /// <summary>Google gives each part of a color as a number from 0 to 1, and leaves out parts that are 0.</summary>
-    internal static string Hex(Google.Apis.Sheets.v4.Data.Color color)
+    internal static string Hex(Color color)
     {
         return $"#{Part(color.Red):x2}{Part(color.Green):x2}{Part(color.Blue):x2}";
 

@@ -18,33 +18,8 @@ public sealed class GoogleSpendSheet(GoogleSpreadsheet spreadsheet) : ISpendShee
     {
     }
 
-    public Task<IReadOnlyList<string>> ReadCellsAsync(string sheetName, int column, int firstRow, int lastRow, CancellationToken ct)
-        => GoogleSpreadsheet.GuardAsync<IReadOnlyList<string>>(async () =>
-        {
-            var service = spreadsheet.GetService();
-            await spreadsheet.FindTabAsync(sheetName, ct);
-
-            var request = service.Spreadsheets.Values.Get(spreadsheet.Id, Range(sheetName, column, column, firstRow, lastRow));
-            request.ValueRenderOption = GetRequest.ValueRenderOptionEnum.FORMULA;
-            var response = await request.ExecuteAsync(ct);
-
-            // Google leaves out empty cells at the end, so the list is padded to the full length.
-            var cells = new string[lastRow - firstRow + 1];
-            Array.Fill(cells, "");
-            var rows = response.Values;
-            for (var index = 0; rows is not null && index < rows.Count && index < cells.Length; index++)
-            {
-                if (rows[index] is { Count: > 0 } row)
-                {
-                    cells[index] = Convert.ToString(row[0], CultureInfo.InvariantCulture) ?? "";
-                }
-            }
-
-            return cells;
-        });
-
-    public Task<IReadOnlyList<string>> ReadBackgroundsAsync(string sheetName, int column, int firstRow, int lastRow, CancellationToken ct)
-        => GoogleSpreadsheet.GuardAsync(() => spreadsheet.ReadBackgroundsAsync(sheetName, column, firstRow, lastRow, ct));
+    public Task<IReadOnlyList<IReadOnlyList<SheetCell>>> ReadColumnsAsync(string sheetName, int firstColumn, int lastColumn, CancellationToken ct)
+        => GoogleSpreadsheet.GuardAsync(() => spreadsheet.ReadColumnsAsync(sheetName, firstColumn, lastColumn, ct));
 
     public Task WriteSpendAsync(
         string sheetName, int row, int amountColumn, decimal amount, int? descriptionColumn, string? description, CancellationToken ct)
@@ -58,12 +33,10 @@ public sealed class GoogleSpendSheet(GoogleSpreadsheet spreadsheet) : ISpendShee
         return GoogleSpreadsheet.GuardAsync<object?>(async () =>
         {
             var service = spreadsheet.GetService();
-            var sheetId = (await spreadsheet.FindTabAsync(sheetName, ct)).Id;
 
-            // Read before anything is written. If this fails, the cell stays empty and the caller finds that out.
-            var numberFormat = row > TotalRange.FirstRow
-                ? await ReadNumberFormatAsync(service, sheetName, amountColumn, row - 1, ct)
-                : null;
+            // One call gives the sheet's id and the number format of the amount cell above. Read before anything
+            // is written: if this fails, the cell stays empty and the caller finds that out.
+            var (sheetId, numberFormat) = await ReadSheetIdAndFormatAboveAsync(sheetName, amountColumn, row, ct);
 
             // A single payment: no background and no italic, whatever the cells had before.
             // Empty fields named in the mask below are cleared by Google.
@@ -119,9 +92,9 @@ public sealed class GoogleSpendSheet(GoogleSpreadsheet spreadsheet) : ISpendShee
     public Task<decimal> ReadTotalAsync(string sheetName, int column, CancellationToken ct)
         => GoogleSpreadsheet.GuardAsync(async () =>
         {
+            // No check that the sheet exists: the amount was written to it a moment ago, and if this read fails
+            // the caller only loses the total.
             var service = spreadsheet.GetService();
-            await spreadsheet.FindTabAsync(sheetName, ct);
-
             var request = service.Spreadsheets.Values.Get(spreadsheet.Id, Range(sheetName, column, column, 1, 1));
             request.ValueRenderOption = GetRequest.ValueRenderOptionEnum.UNFORMATTEDVALUE;
             var response = await request.ExecuteAsync(ct);
@@ -134,15 +107,28 @@ public sealed class GoogleSpendSheet(GoogleSpreadsheet spreadsheet) : ISpendShee
         => GoogleSpreadsheet.Range(
             sheetName, $"{SheetLayout.Letter(firstColumn)}{firstRow}", $"{SheetLayout.Letter(lastColumn)}{lastRow}");
 
-    /// <summary>The number format of one cell, such as the currency look of an amount, or null when it has none.</summary>
-    private async Task<NumberFormat?> ReadNumberFormatAsync(SheetsService service, string sheetName, int column, int row, CancellationToken ct)
+    /// <summary>
+    /// Google's id of the sheet and the number format of the cell above <paramref name="row"/>, such as the currency
+    /// look of an amount. The format is null for the first amount row or when the cell above has none.
+    /// </summary>
+    private async Task<(int SheetId, NumberFormat? NumberFormat)> ReadSheetIdAndFormatAboveAsync(
+        string sheetName, int column, int row, CancellationToken ct)
     {
-        var get = service.Spreadsheets.Get(spreadsheet.Id);
-        get.Ranges = new[] { Range(sheetName, column, column, row, row) };
-        get.Fields = "sheets.data.rowData.values.userEnteredFormat.numberFormat";
-        var response = await get.ExecuteAsync(ct);
+        var hasCellAbove = row > TotalRange.FirstRow;
+        // The range is always on the sheet, so it also proves that the sheet still exists.
+        var formatRow = hasCellAbove ? row - 1 : row;
+        var response = await spreadsheet.GetRangeAsync(
+            sheetName,
+            Range(sheetName, column, column, formatRow, formatRow),
+            "sheets(properties.sheetId,data.rowData.values.userEnteredFormat.numberFormat)",
+            ct);
 
-        return response.Sheets?.FirstOrDefault()?.Data?.FirstOrDefault()?.RowData?.FirstOrDefault()
-            ?.Values?.FirstOrDefault()?.UserEnteredFormat?.NumberFormat;
+        var sheet = response.Sheets?.FirstOrDefault();
+        var sheetId = sheet?.Properties?.SheetId
+            ?? throw new InvalidOperationException($"Google gave no id for sheet \"{sheetName}\".");
+        var numberFormat = hasCellAbove
+            ? sheet.Data?.FirstOrDefault()?.RowData?.FirstOrDefault()?.Values?.FirstOrDefault()?.UserEnteredFormat?.NumberFormat
+            : null;
+        return (sheetId, numberFormat);
     }
 }

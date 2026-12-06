@@ -64,7 +64,7 @@ internal sealed class FakeSpendSheet : ISpendSheet
         return tab;
     }
 
-    public Task<IReadOnlyList<string>> ReadCellsAsync(string sheetName, int column, int firstRow, int lastRow, CancellationToken ct)
+    public Task<IReadOnlyList<IReadOnlyList<SheetCell>>> ReadColumnsAsync(string sheetName, int firstColumn, int lastColumn, CancellationToken ct)
     {
         ReadCount++;
         if (DenyAccess)
@@ -78,36 +78,27 @@ internal sealed class FakeSpendSheet : ISpendSheet
         }
 
         var tab = GetSheet(sheetName);
-        var result = new List<string>();
-        for (var row = firstRow; row <= lastRow; row++)
+        // Like Google, rows after the last one with a value or a color are left out.
+        var lastRow = tab.Cells.Keys.Concat(tab.Backgrounds.Keys)
+            .Where(key => key.Column >= firstColumn && key.Column <= lastColumn)
+            .Select(key => key.Row)
+            .DefaultIfEmpty(0)
+            .Max();
+
+        var rows = new List<IReadOnlyList<SheetCell>>();
+        for (var row = 1; row <= lastRow; row++)
         {
-            result.Add(tab[column, row]);
+            var cells = new List<SheetCell>();
+            for (var column = firstColumn; column <= lastColumn; column++)
+            {
+                var entered = tab[column, row];
+                cells.Add(new SheetCell(entered, entered, tab.Backgrounds.GetValueOrDefault((column, row), SheetLayout.NoColor)));
+            }
+
+            rows.Add(cells);
         }
 
-        return Task.FromResult<IReadOnlyList<string>>(result);
-    }
-
-    public Task<IReadOnlyList<string>> ReadBackgroundsAsync(string sheetName, int column, int firstRow, int lastRow, CancellationToken ct)
-    {
-        ReadCount++;
-        if (DenyAccess)
-        {
-            throw new SheetAccessDeniedException(new InvalidOperationException("denied"));
-        }
-
-        if (FailReads)
-        {
-            throw new SheetUnavailableException(new IOException("no network"));
-        }
-
-        var tab = GetSheet(sheetName);
-        var result = new List<string>();
-        for (var row = firstRow; row <= lastRow; row++)
-        {
-            result.Add(tab.Backgrounds.GetValueOrDefault((column, row), SheetLayout.NoColor));
-        }
-
-        return Task.FromResult<IReadOnlyList<string>>(result);
+        return Task.FromResult<IReadOnlyList<IReadOnlyList<SheetCell>>>(rows);
     }
 
     public Task WriteSpendAsync(
