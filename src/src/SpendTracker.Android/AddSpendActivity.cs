@@ -1,7 +1,6 @@
 ﻿using Android.Content.PM;
 using Android.Views;
 using Android.Views.InputMethods;
-using Android.Window;
 using SpendTracker.Core;
 
 namespace SpendTracker.Android;
@@ -16,7 +15,7 @@ namespace SpendTracker.Android;
     // One pop-up at most: a second tap on the widget shows the open one instead of stacking a new one.
     LaunchMode = LaunchMode.SingleTask,
     WindowSoftInputMode = SoftInput.StateAlwaysVisible | SoftInput.AdjustResize,
-    // Handled here so that turning the phone does not restart the pop-up in the middle of a save.
+    // Handled here so that turning the phone does not restart the pop-up and lose what was typed.
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout
         | ConfigChanges.SmallestScreenSize | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden)]
 public class AddSpendActivity : Activity
@@ -26,13 +25,6 @@ public class AddSpendActivity : Activity
     private EditText _description = null!;
     private TextView _error = null!;
     private Button _add = null!;
-    private bool _inputEnabled = true;
-    private readonly BackBlocker _backBlocker = new();
-
-    // Shared by every pop-up of the app and touched on the screen thread only. A send goes on after its
-    // pop-up is closed, so a new pop-up must not start a second send next to it: the two could pick the
-    // same free row, or the same amount could be added twice.
-    private static bool s_sending;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -96,7 +88,7 @@ public class AddSpendActivity : Activity
     private void UpdateDescriptionBox()
     {
         var hasDescription = SelectedCategory.HasDescription;
-        _description.Enabled = _inputEnabled && hasDescription;
+        _description.Enabled = hasDescription;
         _description.Alpha = hasDescription ? 1f : 0.4f;
 
         var imeAction = hasDescription ? ImeAction.Next : ImeAction.Done;
@@ -110,109 +102,67 @@ public class AddSpendActivity : Activity
         }
     }
 
-    private async void OnAddClicked(object? sender, EventArgs e) => await SendAsync();
+    private void OnAddClicked(object? sender, EventArgs e) => Save();
 
-    private async void OnEditorAction(object? sender, TextView.EditorActionEventArgs e)
+    private void OnEditorAction(object? sender, TextView.EditorActionEventArgs e)
     {
         // "Next" is left to Android, which moves the focus from the amount to the description.
         e.Handled = e.ActionId == ImeAction.Done;
         if (e.Handled)
         {
-            await SendAsync();
+            Save();
         }
     }
 
-    private async Task SendAsync()
+    /// <summary>
+    /// Keeps the spend on the phone and closes at once. It goes to the spreadsheet in the background, so the
+    /// pop-up never waits for the network.
+    /// </summary>
+    private void Save()
     {
-        if (s_sending)
+        if (IsFinishing)
         {
-            if (_amount.Enabled)
-            {
-                // The send in progress belongs to an earlier pop-up that is gone by now.
-                ShowError(SpendMessages.StillSending);
-            }
-
             return;
         }
 
-        s_sending = true;
-        SetInputEnabled(false);
-        ShowError(null);
-        SetClosingBlocked(true);
-
         var category = SelectedCategory;
-        var amountText = _amount.Text;
-        var description = category.HasDescription ? _description.Text : null;
-        AddSpendResult result;
+        var queue = PendingSpends.Queue(ApplicationContext!);
+        QueueResult result;
         try
         {
-            // Off the screen thread, so reading the key and signing in cannot freeze the pop-up.
-            result = await Task.Run(
-                () => AppConfig.Get(Application.Context).AddSpend.AddAsync(category, amountText, description, CancellationToken.None));
+            result = queue.Enqueue(category, _amount.Text, category.HasDescription ? _description.Text : null);
         }
         catch (Exception)
         {
-            // Something unexpected. It is not known whether anything was written, so say exactly that.
-            result = new AddSpendResult(AddSpendStatus.Unknown, string.Empty, category);
-        }
-
-        s_sending = false;
-        var message = SpendMessages.For(result);
-
-        if (result.Status == AddSpendStatus.Saved)
-        {
-            Toast.MakeText(ApplicationContext, message, ToastLength.Long)?.Show();
-            Finish();
+            // The phone's storage refused the file. Nothing was kept, and the pop-up stays so nothing is lost.
+            ShowError(QueueMessages.NotKept);
             return;
         }
 
-        if (IsFinishing || IsDestroyed)
+        if (result.Status != QueueStatus.Queued)
         {
-            // The pop-up was closed while sending. The outcome must still reach the user.
-            Toast.MakeText(ApplicationContext, message, ToastLength.Long)?.Show();
+            ShowError(QueueMessages.For(result));
+            _amount.RequestFocus();
             return;
         }
 
-        SetClosingBlocked(false);
-        ShowError(message);
-        SetInputEnabled(true);
-        _amount.RequestFocus();
-    }
-
-    /// <summary>While an amount is being sent, a tap outside the pop-up or the Back key must not close it.</summary>
-    private void SetClosingBlocked(bool blocked)
-    {
-        SetFinishOnTouchOutside(!blocked);
-        if (blocked)
+        var needAttention = queue.Entries.Count(entry => entry.NeedsAttention);
+        Toast.MakeText(ApplicationContext, QueueMessages.For(result, needAttention), ToastLength.Long)?.Show();
+        try
         {
-            OnBackInvokedDispatcher.RegisterOnBackInvokedCallback(IOnBackInvokedDispatcher.PriorityDefault, _backBlocker);
+            PendingSpends.SendSoon(ApplicationContext!);
         }
-        else
+        catch (Exception)
         {
-            OnBackInvokedDispatcher.UnregisterOnBackInvokedCallback(_backBlocker);
+            // The spend is kept. The landing screen and the next spend ask for a send again.
         }
-    }
 
-    private void SetInputEnabled(bool enabled)
-    {
-        _inputEnabled = enabled;
-        _category.Enabled = enabled;
-        _amount.Enabled = enabled;
-        _add.Enabled = enabled;
-        UpdateDescriptionBox();
+        Finish();
     }
 
     private void ShowError(string? message)
     {
         _error.Text = message ?? string.Empty;
         _error.Visibility = string.IsNullOrEmpty(message) ? ViewStates.Gone : ViewStates.Visible;
-    }
-}
-
-/// <summary>Swallows the Back key while it is registered.</summary>
-internal sealed class BackBlocker : Java.Lang.Object, IOnBackInvokedCallback
-{
-    public void OnBackInvoked()
-    {
     }
 }

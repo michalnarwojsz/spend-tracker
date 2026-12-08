@@ -24,6 +24,21 @@ public sealed class AddSpendService(ISpendSheet sheet, TimeProvider clock)
             return new AddSpendResult(AddSpendStatus.InvalidAmount, sheetName, category);
         }
 
+        return await AddToSheetAsync(sheetName, category, amount, description, ct);
+    }
+
+    /// <summary>
+    /// Adds an amount that was already read to the given month sheet. Used for entries kept on the phone,
+    /// which go to the sheet of the month they were typed in, whenever they are sent.
+    /// </summary>
+    public async Task<AddSpendResult> AddToSheetAsync(
+        string sheetName, SpendCategory category, decimal amount, string? description, CancellationToken ct)
+    {
+        if (amount <= 0m)
+        {
+            return new AddSpendResult(AddSpendStatus.InvalidAmount, sheetName, category);
+        }
+
         var note = category.HasDescription ? CleanDescription(description) : null;
 
         int row;
@@ -108,7 +123,7 @@ public sealed class AddSpendService(ISpendSheet sheet, TimeProvider clock)
     }
 
     /// <summary>Trimmed and on one line; null when nothing is left.</summary>
-    private static string? CleanDescription(string? description)
+    public static string? CleanDescription(string? description)
     {
         if (string.IsNullOrWhiteSpace(description))
         {

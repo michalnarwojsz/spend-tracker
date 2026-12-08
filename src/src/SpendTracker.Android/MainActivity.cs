@@ -53,6 +53,9 @@ public class MainActivity : Activity
     private View _createNext = null!;
     private TextView _createNextText = null!;
     private TextView _status = null!;
+    private View _pendingGroup = null!;
+    private TextView _pendingCount = null!;
+    private LinearLayout _pendingList = null!;
 
     private MonthOverview? _overview;
     private RegularPaymentsResult? _payments;
@@ -87,6 +90,9 @@ public class MainActivity : Activity
         _createNext = FindViewById<View>(Resource.Id.create_next)!;
         _createNextText = FindViewById<TextView>(Resource.Id.create_next_text)!;
         _status = FindViewById<TextView>(Resource.Id.status)!;
+        _pendingGroup = FindViewById<View>(Resource.Id.pending_group)!;
+        _pendingCount = FindViewById<TextView>(Resource.Id.pending_count)!;
+        _pendingList = FindViewById<LinearLayout>(Resource.Id.pending_list)!;
 
         _swipeRefresh = FindViewById<SwipeRefreshLayout>(Resource.Id.swipe_refresh)!;
         _swipeRefresh.SetColorSchemeResources(Resource.Color.brand);
@@ -99,17 +105,33 @@ public class MainActivity : Activity
         _backToCurrent.Click += async (_, _) => await ShowMonthAsync(CurrentMonth);
         _paidHeader.Click += OnPaidHeaderClicked;
         _createNext.Click += OnCreateNextClicked;
+
+        // Problems with spends sent in the background are told by notification.
+        if (CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) != Permission.Granted)
+        {
+            RequestPermissions([global::Android.Manifest.Permission.PostNotifications], 0);
+        }
     }
 
     protected override async void OnResume()
     {
         base.OnResume();
+        PendingSpends.Store(this).Changed += OnPendingChanged;
+        RenderPending();
+        SendPendingIfAny();
         // Every time the screen comes back: the month may have changed, or the spreadsheet.
         await RefreshAsync();
     }
 
+    protected override void OnPause()
+    {
+        PendingSpends.Store(this).Changed -= OnPendingChanged;
+        base.OnPause();
+    }
+
     private async void OnSwipedDown(object? sender, EventArgs e)
     {
+        SendPendingIfAny();
         await RefreshAsync();
         _swipeRefresh.Refreshing = false;
     }
@@ -438,6 +460,100 @@ public class MainActivity : Activity
         keyboard?.HideSoftInputFromWindow(view.WindowToken, HideSoftInputFlags.None);
     }
 
+    // ---- Spends kept on the phone ----
+
+    private void OnPendingChanged(object? sender, EventArgs e) => RunOnUiThread(RenderPending);
+
+    /// <summary>Asks for a send when some entry can go. Entries that need the user are not sent by this.</summary>
+    private void SendPendingIfAny()
+    {
+        try
+        {
+            if (PendingSpends.Queue(this).HasWorkToSend)
+            {
+                PendingSpends.SendSoon(this);
+            }
+        }
+        catch (Exception)
+        {
+            // The entries stay on the phone; the next spend or visit asks again.
+        }
+    }
+
+    private void RenderPending()
+    {
+        if (IsDestroyed)
+        {
+            return;
+        }
+
+        IReadOnlyList<PendingSpend> entries;
+        try
+        {
+            entries = PendingSpends.Queue(this).Entries;
+        }
+        catch (Exception)
+        {
+            entries = [];
+        }
+
+        _pendingList.RemoveAllViews();
+        _pendingGroup.Visibility = entries.Count > 0 ? ViewStates.Visible : ViewStates.Gone;
+        _pendingCount.Text = entries.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var entry in entries)
+        {
+            AddDividerIfNeeded(_pendingList);
+            var row = LayoutInflater.Inflate(Resource.Layout.item_pending, _pendingList, false)!;
+            row.FindViewById<TextView>(Resource.Id.pending_line)!.Text = QueueMessages.Line(entry);
+            var state = row.FindViewById<TextView>(Resource.Id.pending_state)!;
+            state.Text = QueueMessages.State(entry);
+            state.SetTextColor(new AndroidColor(GetColor(entry.NeedsAttention ? Resource.Color.text_error : Resource.Color.text_secondary)));
+            row.Click += (_, _) => OnPendingClicked(entry);
+            _pendingList.AddView(row);
+        }
+    }
+
+    private void OnPendingClicked(PendingSpend entry)
+    {
+        if (entry.State == PendingState.Sending)
+        {
+            return;
+        }
+
+        var dialog = new AlertDialog.Builder(this)
+            .SetTitle(QueueMessages.Line(entry))!
+            .SetMessage(QueueMessages.Explain(entry))!
+            .SetNegativeButton(QueueMessages.Keep, (_, _) => { })!
+            .SetNeutralButton(QueueMessages.Remove, (_, _) => ConfirmRemove(entry))!;
+        if (entry.NeedsAttention)
+        {
+            var again = entry.State == PendingState.Unclear ? QueueMessages.SendAgain : QueueMessages.TryAgain;
+            dialog.SetPositiveButton(again, (_, _) =>
+            {
+                PendingSpends.Queue(this).SendAgain(entry.Id);
+                SendPendingIfAny();
+            });
+        }
+
+        dialog.Show();
+    }
+
+    private void ConfirmRemove(PendingSpend entry)
+    {
+        new AlertDialog.Builder(this)
+            .SetTitle(QueueMessages.Remove + "?")!
+            .SetMessage(QueueMessages.ConfirmRemove(entry))!
+            .SetPositiveButton(QueueMessages.Remove, (_, _) =>
+            {
+                if (!PendingSpends.Queue(this).Remove(entry.Id))
+                {
+                    ShowStatus(QueueMessages.StillSending, isError: true);
+                }
+            })!
+            .SetNegativeButton(QueueMessages.Keep, (_, _) => { })!
+            .Show();
+    }
+
     // ---- Opening the sheet ----
 
     private async void OnMonthCardClicked(object? sender, EventArgs e)
@@ -525,6 +641,12 @@ public class MainActivity : Activity
         }
 
         ShowStatus(message, isError: result.Status != CreateMonthStatus.Created);
+        if (result.Status == CreateMonthStatus.Created)
+        {
+            // Spends waiting for this sheet can go now.
+            SendPendingIfAny();
+        }
+
         Render();
         await RefreshAsync();
     }
