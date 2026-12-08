@@ -25,14 +25,34 @@ public static class QueueMessages
     /// <summary>The pop-up's answer. The spend is on the phone, not yet in the spreadsheet.</summary>
     public static string For(QueueResult result, int needAttention = 0)
     {
-        if (result is not { Status: QueueStatus.Queued, Entry: { } entry })
+        switch (result.Status)
         {
-            return "Enter an amount greater than zero, with at most two decimal places.";
+            case QueueStatus.InvalidAmount:
+                return "Enter an amount greater than zero, with at most two decimal places.";
+            case QueueStatus.InvalidPartAmount:
+                return $"Split part {result.PartIndex + 1}: enter an amount greater than zero, with at most two decimal places.";
+            case QueueStatus.PartsExceedTotal:
+                return $"The split parts are {Money(-(result.Split?.Remainder ?? 0m))} more than the bill. Nothing was saved.";
         }
 
-        var text = $"Saved {Money(entry.Amount)} for {entry.CategoryHeader}. It goes to the spreadsheet in the background.";
+        var saved = string.Join(", ", result.Entries.Select(entry => $"{Money(entry.Amount)} for {entry.CategoryHeader}"));
+        var text = result.Entries.Count == 1
+            ? $"Saved {saved}. It goes to the spreadsheet in the background."
+            : $"Saved {saved}. They go to the spreadsheet in the background.";
         return needAttention > 0 ? $"{text} {Waiting(needAttention)}" : text;
     }
+
+    /// <summary>
+    /// The line under the split parts while they are typed: what stays in the bill's own category, or why it
+    /// cannot be saved. Null when there is nothing to say yet, for example before the bill's amount is typed.
+    /// </summary>
+    public static string? Remainder(SplitCheck check, SpendCategory category) => check.Problem switch
+    {
+        SplitProblem.None when check.Remainder == 0m => $"Nothing stays in {category.Header}: the parts take all {Money(check.Total)}.",
+        SplitProblem.None => $"Stays in {category.Header}: {Money(check.Remainder)} of {Money(check.Total)}",
+        SplitProblem.PartsExceedTotal => $"The parts are {Money(-check.Remainder)} more than the bill of {Money(check.Total)}.",
+        _ => null,
+    };
 
     /// <summary>The question before an entry is removed from the phone.</summary>
     public static string ConfirmRemove(PendingSpend entry)

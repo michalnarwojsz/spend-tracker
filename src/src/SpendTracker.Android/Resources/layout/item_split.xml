@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One part of a split bill: its amount, its category and, where the category has one, its description. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="16dp"
+    android:orientation="vertical">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <TextView
+            android:id="@+id/split_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:textAppearance="?android:attr/textAppearanceSmall" />
+        <Button
+            android:id="@+id/split_remove"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="40dp"
+            android:text="@string/split_remove" />
+    </LinearLayout>
+    <Spinner
+        android:id="@+id/split_category"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:spinnerMode="dropdown" />
+    <EditText
+        android:id="@+id/split_amount"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/split_amount_hint"
+        android:importantForAutofill="no"
+        android:inputType="numberDecimal"
+        android:digits="0123456789.,"
+        android:imeOptions="actionDone"
+        android:maxLength="10"
+        android:textSize="20sp" />
+    <EditText
+        android:id="@+id/split_description"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/description_hint"
+        android:importantForAutofill="no"
+        android:imeOptions="actionDone"
+        android:inputType="textCapSentences"
+        android:maxLength="100"
+        android:singleLine="true" />
+</LinearLayout>

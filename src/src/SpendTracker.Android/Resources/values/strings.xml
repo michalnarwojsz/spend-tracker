@@ -15,4 +15,7 @@
     <string name="older_month">Older month</string>
     <string name="back_to_current">Back to current</string>
     <string name="waiting_to_send">Waiting to be sent</string>
+    <string name="split_add">+ Split off a part</string>
+    <string name="split_remove">Remove</string>
+    <string name="split_amount_hint">Amount taken out of the bill</string>
 </resources>

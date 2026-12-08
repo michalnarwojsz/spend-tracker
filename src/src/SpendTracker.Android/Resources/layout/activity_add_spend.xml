@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Scrolls when split parts and the keyboard leave too little room. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+<LinearLayout
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:minWidth="300dp"
@@ -43,6 +47,26 @@
         android:inputType="textCapSentences"
         android:maxLength="100"
         android:singleLine="true" />
+    <!-- Parts of the bill that go to other categories. Each one is taken out of the amount above. -->
+    <LinearLayout
+        android:id="@+id/split_list"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical" />
+    <TextView
+        android:id="@+id/split_remainder"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:textAppearance="?android:attr/textAppearanceSmall"
+        android:visibility="gone" />
+    <Button
+        android:id="@+id/split_add"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/split_add" />
     <TextView
         android:id="@+id/error"
         android:layout_width="match_parent"
@@ -57,3 +81,4 @@
         android:layout_marginTop="16dp"
         android:text="@string/add_button" />
 </LinearLayout>
+</ScrollView>

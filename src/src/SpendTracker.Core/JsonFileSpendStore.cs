@@ -22,13 +22,15 @@ public sealed class JsonFileSpendStore(string path) : IPendingSpendStore
         }
     }
 
-    public void Add(PendingSpend entry)
+    public void Add(PendingSpend entry) => Add([entry]);
+
+    public void Add(IReadOnlyList<PendingSpend> entries)
     {
         lock (_lock)
         {
-            var entries = Load().ToList();
-            entries.Add(entry);
-            Save(entries);
+            var all = Load();
+            all.AddRange(entries);
+            Save(all);
         }
 
         Changed?.Invoke(this, EventArgs.Empty);

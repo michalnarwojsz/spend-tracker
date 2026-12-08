@@ -301,6 +301,92 @@ public sealed class SpendQueueTests : IDisposable
     }
 
     [Fact]
+    public async Task Split_bill_keeps_the_rest_in_its_category_and_each_part_in_its_own()
+    {
+        _sheet.AddSheet(December);
+
+        var result = Queue(LastOfDecember).Enqueue(
+            SpendCategory.Daily, "150", null, [new SplitPart(SpendCategory.Other, "50", "Clothes")]);
+
+        Assert.Equal(QueueStatus.Queued, result.Status);
+        Assert.Equal(
+            [("Na życie (jedzenie+chemia)", 100m, (string?)null), ("Ekstra (jednorazowe)", 50m, "Clothes")],
+            _store.All().Select(entry => (entry.CategoryHeader, entry.Amount, entry.Description)));
+        Assert.All(_store.All(), entry => Assert.Equal(December, entry.SheetName));
+        Assert.Equal(
+            "Saved 100,00 zł for Na życie (jedzenie+chemia), 50,00 zł for Ekstra (jednorazowe). They go to the spreadsheet in the background.",
+            QueueMessages.For(result));
+
+        await Send(LastOfDecember);
+
+        Assert.Equal(
+            [(December, SheetLayout.Daily, 4, 100m, null), (December, SheetLayout.Other, 4, 50m, (string?)"Clothes")],
+            _sheet.Writes);
+    }
+
+    [Fact]
+    public void Split_with_several_parts_takes_them_all_out()
+    {
+        var result = Queue(LastOfDecember).Enqueue(SpendCategory.Daily, "150,50", null,
+        [
+            new SplitPart(SpendCategory.Other, "50", "Clothes"),
+            new SplitPart(SpendCategory.School, "20,25", "Zeszyty"),
+            new SplitPart(SpendCategory.Fuel, "10", "ignored"),
+        ]);
+
+        Assert.Equal([70.25m, 50m, 20.25m, 10m], result.Entries.Select(entry => entry.Amount));
+        Assert.Null(result.Entries[3].Description);
+    }
+
+    [Fact]
+    public void Parts_may_take_all_of_the_bill_and_then_nothing_stays_in_its_category()
+    {
+        var result = Queue(LastOfDecember).Enqueue(
+            SpendCategory.Daily, "50", null, [new SplitPart(SpendCategory.Other, "50", "Clothes")]);
+
+        var entry = Assert.Single(result.Entries);
+        Assert.Equal("Ekstra (jednorazowe)", entry.CategoryHeader);
+        Assert.Single(_store.All());
+    }
+
+    [Fact]
+    public void Parts_above_the_bill_keep_nothing()
+    {
+        var result = Queue(LastOfDecember).Enqueue(SpendCategory.Daily, "50", null,
+            [new SplitPart(SpendCategory.Other, "30", null), new SplitPart(SpendCategory.Fuel, "30", null)]);
+
+        Assert.Equal(QueueStatus.PartsExceedTotal, result.Status);
+        Assert.Empty(_store.All());
+        Assert.Equal("The split parts are 10,00 zł more than the bill. Nothing was saved.", QueueMessages.For(result));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0")]
+    [InlineData("1,234")]
+    public void Invalid_part_keeps_nothing_and_names_the_part(string part)
+    {
+        var result = Queue(LastOfDecember).Enqueue(SpendCategory.Daily, "50", null,
+            [new SplitPart(SpendCategory.Other, "5", null), new SplitPart(SpendCategory.Fuel, part, null)]);
+
+        Assert.Equal(QueueStatus.InvalidPartAmount, result.Status);
+        Assert.Equal(1, result.PartIndex);
+        Assert.Empty(_store.All());
+    }
+
+    [Fact]
+    public void Remainder_line_follows_the_typing()
+    {
+        Assert.Equal("Stays in Na życie (jedzenie+chemia): 100,00 zł of 150,00 zł",
+            QueueMessages.Remainder(BillSplit.Check("150", ["50"]), SpendCategory.Daily));
+        Assert.Equal("Nothing stays in Paliwo: the parts take all 50,00 zł.",
+            QueueMessages.Remainder(BillSplit.Check("50", ["20", "30"]), SpendCategory.Fuel));
+        Assert.Equal("The parts are 5,00 zł more than the bill of 50,00 zł.",
+            QueueMessages.Remainder(BillSplit.Check("50", ["55"]), SpendCategory.Fuel));
+        Assert.Null(QueueMessages.Remainder(BillSplit.Check("", ["5"]), SpendCategory.Fuel));
+    }
+
+    [Fact]
     public void Store_survives_a_new_instance()
     {
         Queue(LastOfDecember).Enqueue(SpendCategory.School, "1234567,89", "książki");
@@ -337,6 +423,6 @@ public sealed class SpendQueueTests : IDisposable
         Assert.Equal("I 2027 · Sheet \"I 2027\" does not exist yet", QueueMessages.State(entry));
         Assert.Equal(
             "Saved 250,00 zł for Paliwo. It goes to the spreadsheet in the background. 1 earlier spend needs you: open the app.",
-            QueueMessages.For(new QueueResult(QueueStatus.Queued, entry), needAttention: 1));
+            QueueMessages.For(new QueueResult(QueueStatus.Queued, [entry]), needAttention: 1));
     }
 }

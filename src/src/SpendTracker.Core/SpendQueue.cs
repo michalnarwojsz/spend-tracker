@@ -8,9 +8,27 @@ public enum QueueStatus
 
     /// <summary>The typed text is not an acceptable amount. Nothing was kept.</summary>
     InvalidAmount,
+
+    /// <summary>A part of a split bill is not an acceptable amount. Nothing was kept.</summary>
+    InvalidPartAmount,
+
+    /// <summary>The parts of a split bill add up to more than the bill. Nothing was kept.</summary>
+    PartsExceedTotal,
 }
 
-public sealed record QueueResult(QueueStatus Status, PendingSpend? Entry = null);
+/// <param name="Entries">Everything kept, in the order it is sent: the bill's own category first, then the parts.</param>
+/// <param name="PartIndex">With <see cref="QueueStatus.InvalidPartAmount"/>: the part, counted from zero.</param>
+public sealed record QueueResult(
+    QueueStatus Status,
+    IReadOnlyList<PendingSpend>? Entries = null,
+    int? PartIndex = null,
+    SplitCheck? Split = null)
+{
+    public IReadOnlyList<PendingSpend> Entries { get; init; } = Entries ?? [];
+
+    /// <summary>The first entry kept, or null when nothing was kept.</summary>
+    public PendingSpend? Entry => Entries.Count > 0 ? Entries[0] : null;
+}
 
 /// <summary>What one round of sending did.</summary>
 /// <param name="Sent">The entries that are now in the spreadsheet, with their results.</param>
@@ -33,22 +51,47 @@ public sealed class SpendQueue(IPendingSpendStore store, TimeProvider clock)
 
     /// <summary>Keeps a typed spend on the phone. Needs no network and is quick enough for the screen thread.</summary>
     public QueueResult Enqueue(SpendCategory category, string? amountText, string? description)
+        => Enqueue(category, amountText, description, []);
+
+    /// <summary>
+    /// Keeps a split bill on the phone: <paramref name="amountText"/> is the whole bill, and each part is taken
+    /// out of it and kept as its own spend in its own category. What is left stays in <paramref name="category"/>;
+    /// when the parts take all of the bill, nothing is kept for it. All entries are kept together or none is,
+    /// and all go to the same month sheet.
+    /// </summary>
+    public QueueResult Enqueue(SpendCategory category, string? amountText, string? description, IReadOnlyList<SplitPart> parts)
     {
-        if (!AmountParser.TryParse(amountText, out var amount))
+        var split = BillSplit.Check(amountText, parts.Select(part => part.AmountText).ToList());
+        switch (split.Problem)
         {
-            return new QueueResult(QueueStatus.InvalidAmount);
+            case SplitProblem.InvalidTotal:
+                return new QueueResult(QueueStatus.InvalidAmount, Split: split);
+            case SplitProblem.InvalidPart:
+                return new QueueResult(QueueStatus.InvalidPartAmount, PartIndex: split.PartIndex, Split: split);
+            case SplitProblem.PartsExceedTotal:
+                return new QueueResult(QueueStatus.PartsExceedTotal, Split: split);
         }
 
+        // Taken once, so the parts of one bill can never land in two months.
         var now = clock.GetLocalNow();
-        var entry = new PendingSpend(
-            Guid.NewGuid(),
-            MonthSheetName.For(DateOnly.FromDateTime(now.DateTime)),
-            category.Header,
-            amount,
-            category.HasDescription ? AddSpendService.CleanDescription(description) : null,
-            now);
-        store.Add(entry);
-        return new QueueResult(QueueStatus.Queued, entry);
+        var sheetName = MonthSheetName.For(DateOnly.FromDateTime(now.DateTime));
+        PendingSpend Entry(SpendCategory entryCategory, decimal amount, string? text)
+            => new(Guid.NewGuid(), sheetName, entryCategory.Header, amount,
+                entryCategory.HasDescription ? AddSpendService.CleanDescription(text) : null, now);
+
+        var entries = new List<PendingSpend>();
+        if (split.Remainder > 0m)
+        {
+            entries.Add(Entry(category, split.Remainder, description));
+        }
+
+        for (var index = 0; index < parts.Count; index++)
+        {
+            entries.Add(Entry(parts[index].Category, split.Parts[index], parts[index].Description));
+        }
+
+        store.Add(entries);
+        return new QueueResult(QueueStatus.Queued, entries, Split: split);
     }
 
     /// <summary>

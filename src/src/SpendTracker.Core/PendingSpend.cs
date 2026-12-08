@@ -59,6 +59,9 @@ public interface IPendingSpendStore
 
     void Add(PendingSpend entry);
 
+    /// <summary>Adds several entries in one step: all of them are kept, or none is.</summary>
+    void Add(IReadOnlyList<PendingSpend> entries);
+
     /// <summary>
     /// Changes one entry in a single step. <paramref name="change"/> gets the entry as stored and gives the
     /// new entry, the same entry to leave it, or null to remove it.

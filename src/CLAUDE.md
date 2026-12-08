@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A personal Android app (single user, Samsung Galaxy S25) that writes spending amounts into a Google Sheets spreadsheet. A home-screen widget opens a pop-up where you pick a category (default "Na życie", column B), type an amount and, for paired categories, an optional description. The pop-up stores the spend on the phone and closes at once; a background job then adds it at the bottom of that category's column in the sheet of the month it was typed in. A landing screen (`MainActivity`) shows the current month sheet, lists the regular payments (columns H/J) and can create the next month sheet.
+A personal Android app (single user, Samsung Galaxy S25) that writes spending amounts into a Google Sheets spreadsheet. A home-screen widget opens a pop-up where you pick a category (default "Na życie", column B), type an amount and, for paired categories, an optional description. With "+ Split off a part" the user takes parts of one bill out of the typed total into other categories (`BillSplit`; the parts may take all of the total but not more, and what is left stays in the main category). The pop-up stores the spend (all parts together, one month) on the phone and closes at once; a background job then adds it at the bottom of that category's column in the sheet of the month it was typed in. A landing screen (`MainActivity`) shows the current month sheet, lists the regular payments (columns H/J) and can create the next month sheet.
 
 Read these before changing behaviour. They hold decisions the user already approved:
 - `docs/superpowers/specs/2026-12-01-spend-widget-design.md`: design, goals, anti-goals
