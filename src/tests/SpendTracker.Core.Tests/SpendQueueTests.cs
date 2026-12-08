@@ -375,15 +375,12 @@ public sealed class SpendQueueTests : IDisposable
     }
 
     [Fact]
-    public void Remainder_line_follows_the_typing()
+    public void Remainder_amount_follows_the_typing()
     {
-        Assert.Equal("Stays in Na życie (jedzenie+chemia): 100,00 zł of 150,00 zł",
-            QueueMessages.Remainder(BillSplit.Check("150", ["50"]), SpendCategory.Daily));
-        Assert.Equal("Nothing stays in Paliwo: the parts take all 50,00 zł.",
-            QueueMessages.Remainder(BillSplit.Check("50", ["20", "30"]), SpendCategory.Fuel));
-        Assert.Equal("The parts are 5,00 zł more than the bill of 50,00 zł.",
-            QueueMessages.Remainder(BillSplit.Check("50", ["55"]), SpendCategory.Fuel));
-        Assert.Null(QueueMessages.Remainder(BillSplit.Check("", ["5"]), SpendCategory.Fuel));
+        Assert.Equal("100,00", QueueMessages.RemainderAmount(BillSplit.Check("150", ["50"])));
+        Assert.Equal("0,00", QueueMessages.RemainderAmount(BillSplit.Check("50", ["20", "30"])));
+        Assert.Equal("−5,00", QueueMessages.RemainderAmount(BillSplit.Check("50", ["55"])));
+        Assert.Equal("–", QueueMessages.RemainderAmount(BillSplit.Check("", ["5"])));
     }
 
     [Fact]

@@ -3,7 +3,7 @@
     <string name="amount_hint">Amount</string>
     <string name="add_button">Add</string>
     <string name="category_label">Category</string>
-    <string name="description_hint">Description (optional)</string>
+    <string name="description_hint">Description</string>
     <string name="widget_button">+ zł</string>
     <string name="current_month">Current month</string>
     <string name="create_confirm">Create</string>
@@ -15,7 +15,7 @@
     <string name="older_month">Older month</string>
     <string name="back_to_current">Back to current</string>
     <string name="waiting_to_send">Waiting to be sent</string>
-    <string name="split_add">+ Split off a part</string>
+    <string name="split_add">Split off a part</string>
     <string name="split_remove">Remove</string>
-    <string name="split_amount_hint">Amount taken out of the bill</string>
+    <string name="pick_category">Category</string>
 </resources>

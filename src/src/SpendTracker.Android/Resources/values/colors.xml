@@ -21,4 +21,18 @@
     <color name="payment_box_hint">#733A2A00</color>
     <color name="card_past_start">#6B7F72</color>
     <color name="card_past_end">#3F5046</color>
+    <color name="sheet">#FFFFFF</color>
+    <color name="field">#E8F0E8</color>
+    <color name="handle">#C9D3CB</color>
+    <color name="on_brand">#FFFFFF</color>
+    <color name="cat_daily_bg">#D9EDDA</color>
+    <color name="cat_daily_fg">#14501A</color>
+    <color name="cat_fuel_bg">#DCE8F5</color>
+    <color name="cat_fuel_fg">#1D4F7A</color>
+    <color name="cat_school_bg">#E9E1F5</color>
+    <color name="cat_school_fg">#4B2C7A</color>
+    <color name="cat_chess_bg">#E4E4DE</color>
+    <color name="cat_chess_fg">#3E3E38</color>
+    <color name="cat_other_bg">#FCE5CD</color>
+    <color name="cat_other_fg">#7A4A12</color>
 </resources>

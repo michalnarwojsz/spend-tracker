@@ -42,18 +42,6 @@ public static class QueueMessages
         return needAttention > 0 ? $"{text} {Waiting(needAttention)}" : text;
     }
 
-    /// <summary>
-    /// The line under the split parts while they are typed: what stays in the bill's own category, or why it
-    /// cannot be saved. Null when there is nothing to say yet, for example before the bill's amount is typed.
-    /// </summary>
-    public static string? Remainder(SplitCheck check, SpendCategory category) => check.Problem switch
-    {
-        SplitProblem.None when check.Remainder == 0m => $"Nothing stays in {category.Header}: the parts take all {Money(check.Total)}.",
-        SplitProblem.None => $"Stays in {category.Header}: {Money(check.Remainder)} of {Money(check.Total)}",
-        SplitProblem.PartsExceedTotal => $"The parts are {Money(-check.Remainder)} more than the bill of {Money(check.Total)}.",
-        _ => null,
-    };
-
     /// <summary>The question before an entry is removed from the phone.</summary>
     public static string ConfirmRemove(PendingSpend entry)
         => entry.State == PendingState.Unclear
@@ -122,6 +110,19 @@ public static class QueueMessages
             _ => "Not sure if it was saved",
         };
     }
+
+    /// <summary>
+    /// The amount on the "=" line of a split bill: what stays in the bill's own category, with a minus sign
+    /// when the parts are more than the bill. A dash while the bill's amount is not a valid amount yet.
+    /// </summary>
+    public static string RemainderAmount(SplitCheck check) => check.Problem switch
+    {
+        SplitProblem.None => Number(check.Remainder),
+        SplitProblem.PartsExceedTotal => "−" + Number(-check.Remainder),
+        _ => "–",
+    };
+
+    private static string Number(decimal amount) => amount.ToString("N2", PolishNumbers);
 
     private static string Money(decimal amount) => amount.ToString("N2", PolishNumbers) + " zł";
 }

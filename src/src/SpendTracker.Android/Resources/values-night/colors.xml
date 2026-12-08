@@ -15,4 +15,18 @@
     <color name="divider">#1FFFFFFF</color>
     <color name="card_past_start">#4A5A50</color>
     <color name="card_past_end">#2A362F</color>
+    <color name="sheet">#1A211B</color>
+    <color name="field">#263028</color>
+    <color name="handle">#3E4A41</color>
+    <color name="on_brand">#0F1410</color>
+    <color name="cat_daily_bg">#223B26</color>
+    <color name="cat_daily_fg">#BFE6C1</color>
+    <color name="cat_fuel_bg">#1F3346</color>
+    <color name="cat_fuel_fg">#B5D4F4</color>
+    <color name="cat_school_bg">#33284A</color>
+    <color name="cat_school_fg">#D6C7F2</color>
+    <color name="cat_chess_bg">#33332E</color>
+    <color name="cat_chess_fg">#D3D1C7</color>
+    <color name="cat_other_bg">#4A3218</color>
+    <color name="cat_other_fg">#FAC775</color>
 </resources>

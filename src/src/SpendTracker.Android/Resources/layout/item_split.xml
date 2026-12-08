@@ -1,55 +1,85 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One part of a split bill: its amount, its category and, where the category has one, its description. -->
+<!-- One part of a split bill, below a dashed line like on a receipt: category, description, amount, remove. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="16dp"
     android:orientation="vertical">
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="2dp"
+        android:layout_marginTop="2dp"
+        android:layout_marginBottom="2dp"
+        android:background="@drawable/dashed_line"
+        android:layerType="software" />
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
-        <TextView
-            android:id="@+id/split_title"
+        android:minHeight="56dp"
+        android:orientation="horizontal"
+        android:paddingStart="4dp">
+        <ImageView
+            android:id="@+id/split_category"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="@drawable/circle"
+            android:clickable="true"
+            android:contentDescription="@string/pick_category"
+            android:focusable="true"
+            android:padding="7dp" />
+        <EditText
+            android:id="@+id/split_description"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="12dp"
             android:layout_weight="1"
-            android:textAppearance="?android:attr/textAppearanceSmall" />
-        <Button
+            android:background="@drawable/field_small_background"
+            android:hint="@string/description_hint"
+            android:imeOptions="actionNext"
+            android:importantForAutofill="no"
+            android:inputType="textCapSentences"
+            android:maxLength="100"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_secondary"
+            android:textSize="15sp" />
+        <Space
+            android:id="@+id/split_spacer"
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1"
+            android:visibility="gone" />
+        <EditText
+            android:id="@+id/split_amount"
+            android:layout_width="96dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/field_small_background"
+            android:digits="0123456789.,"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="end|center_vertical"
+            android:hint="@string/amount_box_hint"
+            android:imeOptions="actionDone"
+            android:importantForAutofill="no"
+            android:inputType="numberDecimal"
+            android:maxLength="10"
+            android:paddingStart="10dp"
+            android:paddingEnd="12dp"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_secondary"
+            android:textSize="17sp" />
+        <ImageButton
             android:id="@+id/split_remove"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minHeight="40dp"
-            android:text="@string/split_remove" />
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="12dp"
+            android:background="@drawable/round_ripple"
+            android:contentDescription="@string/split_remove"
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_close"
+            android:tint="@color/on_tonal" />
     </LinearLayout>
-    <Spinner
-        android:id="@+id/split_category"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:minHeight="48dp"
-        android:spinnerMode="dropdown" />
-    <EditText
-        android:id="@+id/split_amount"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:hint="@string/split_amount_hint"
-        android:importantForAutofill="no"
-        android:inputType="numberDecimal"
-        android:digits="0123456789.,"
-        android:imeOptions="actionDone"
-        android:maxLength="10"
-        android:textSize="20sp" />
-    <EditText
-        android:id="@+id/split_description"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:hint="@string/description_hint"
-        android:importantForAutofill="no"
-        android:imeOptions="actionDone"
-        android:inputType="textCapSentences"
-        android:maxLength="100"
-        android:singleLine="true" />
 </LinearLayout>
