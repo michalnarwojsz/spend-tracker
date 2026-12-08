@@ -30,7 +30,7 @@ public sealed class SpendQueueTests : IDisposable
     private SpendQueue Queue(DateTimeOffset now) => new(_store, new FixedClock(now));
 
     private Task<SendReport> Send(DateTimeOffset now)
-        => Queue(now).SendAsync(new AddSpendService(_sheet, new FixedClock(now)), CancellationToken.None);
+        => Queue(now).SendAsync(_sheet, CancellationToken.None);
 
     [Fact]
     public void Enqueue_keeps_the_month_it_was_typed_in()
@@ -150,36 +150,124 @@ public sealed class SpendQueueTests : IDisposable
     }
 
     [Fact]
-    public async Task Unclear_write_is_never_sent_again_by_itself()
+    public async Task Lost_answer_after_the_write_arrived_ends_as_saved_without_a_second_write()
     {
         _sheet.AddSheet(December);
-        _sheet.StoreDifferentValueThenFail = true;
-        Queue(LastOfDecember).Enqueue(SpendCategory.Daily, "6", null);
+        _sheet.FailWriteAfterStoring = true;
+        Queue(LastOfDecember).Enqueue(SpendCategory.School, "6", "zeszyty");
 
         var first = await Send(LastOfDecember);
-        _sheet.StoreDifferentValueThenFail = false;
-        var second = await Send(LastOfDecember);
 
-        var problem = Assert.Single(first.NewProblems);
-        Assert.Equal(PendingState.Unclear, problem.State);
-        Assert.Empty(second.Sent);
+        Assert.True(first.RetryLater);
+        Assert.Empty(first.NewProblems);
+        Assert.Equal(PendingState.Sending, Assert.Single(_store.All()).State);
+
+        // Too early to ask: nothing happens and nothing else is sent.
+        _sheet.FailWriteAfterStoring = false;
+        var early = await Send(LastOfDecember.AddMinutes(1));
+        Assert.True(early.RetryLater);
         Assert.Equal(1, _sheet.WriteAttempts);
-        Assert.Equal(PendingState.Unclear, Assert.Single(_store.All()).State);
+
+        var later = await Send(LastOfDecember.AddMinutes(3));
+
+        Assert.False(later.RetryLater);
+        Assert.Single(later.Sent);
+        Assert.Empty(later.NewProblems);
+        Assert.Equal(1, _sheet.WriteAttempts);
+        Assert.Single(_sheet.Writes);
+        Assert.Empty(_store.All());
+        Assert.Empty(_sheet.Markers);
+    }
+
+    [Fact]
+    public async Task Lost_answer_when_the_write_did_not_arrive_sends_it_again()
+    {
+        _sheet.AddSheet(December);
+        _sheet.FailWriteBeforeStoring = true;
+        Queue(LastOfDecember).Enqueue(SpendCategory.School, "6", "zeszyty");
+
+        await Send(LastOfDecember);
+        _sheet.FailWriteBeforeStoring = false;
+        var later = await Send(LastOfDecember.AddMinutes(3));
+
+        Assert.Single(later.Sent);
+        Assert.Empty(later.NewProblems);
+        Assert.Equal([(December, SheetLayout.School, 4, 6m, "zeszyty")], _sheet.Writes);
+        Assert.Empty(_store.All());
+    }
+
+    [Fact]
+    public async Task Waiting_entries_are_held_until_the_doubtful_one_is_settled()
+    {
+        _sheet.AddSheet(December);
+        var queue = Queue(LastOfDecember);
+        queue.Enqueue(SpendCategory.Daily, "1", null);
+        _sheet.FailWriteAfterStoring = true;
+        await Send(LastOfDecember);
+        _sheet.FailWriteAfterStoring = false;
+        queue.Enqueue(SpendCategory.Daily, "2", null);
+
+        await Send(LastOfDecember.AddSeconds(30));
+        Assert.Single(_sheet.Writes);
+
+        var later = await Send(LastOfDecember.AddMinutes(3));
+
+        Assert.Equal(2, later.Sent.Count);
+        Assert.Equal([(December, SheetLayout.Daily, 4, 1m, null), (December, SheetLayout.Daily, 5, 2m, (string?)null)], _sheet.Writes);
+    }
+
+    [Fact]
+    public async Task No_connection_for_the_check_keeps_the_entry_in_doubt_without_telling_the_user()
+    {
+        _sheet.AddSheet(December);
+        _sheet.FailWriteAfterStoring = true;
+        Queue(LastOfDecember).Enqueue(SpendCategory.Daily, "1", null);
+        await Send(LastOfDecember);
+        _sheet.FailWriteAfterStoring = false;
+        _sheet.FailReads = true;
+
+        var report = await Send(LastOfDecember.AddMinutes(3));
+
+        Assert.True(report.RetryLater);
+        Assert.Empty(report.NewProblems);
+        Assert.Equal(PendingState.Sending, Assert.Single(_store.All()).State);
+    }
+
+    [Fact]
+    public async Task App_stopped_in_the_middle_of_a_write_is_settled_by_the_marker()
+    {
+        _sheet.AddSheet(December);
+        var id = Queue(LastOfDecember).Enqueue(SpendCategory.Daily, "6", null).Entry!.Id;
+        _store.Update(id, entry => entry with { State = PendingState.Sending, SentAt = LastOfDecember });
+
+        var report = await Send(LastOfDecember.AddMinutes(5));
+
+        Assert.Empty(report.NewProblems);
+        Assert.Single(report.Sent);
+        Assert.Equal([(December, SheetLayout.Daily, 4, 6m, (string?)null)], _sheet.Writes);
+    }
+
+    [Fact]
+    public async Task Entry_from_the_first_version_left_as_sending_is_for_the_user()
+    {
+        _sheet.AddSheet(December);
+        var id = Queue(LastOfDecember).Enqueue(SpendCategory.Daily, "6", null).Entry!.Id;
+        _store.Update(id, entry => entry with { State = PendingState.Sending, SentAt = null });
+
+        var report = await Send(LastOfDecember);
+
+        Assert.Equal(PendingState.Unclear, Assert.Single(report.NewProblems).State);
+        Assert.Empty(_sheet.Writes);
     }
 
     [Fact]
     public async Task Unclear_entry_goes_again_when_the_user_says_so()
     {
         _sheet.AddSheet(December);
-        _sheet.FailWriteBeforeStoring = true;
-        _sheet.FailRereadAfterWrite = true;
         var queue = Queue(LastOfDecember);
         var id = queue.Enqueue(SpendCategory.Daily, "6", null).Entry!.Id;
-        await Send(LastOfDecember);
-        Assert.Equal(PendingState.Unclear, Assert.Single(_store.All()).State);
+        _store.Update(id, entry => entry with { State = PendingState.Unclear, Problem = AddSpendStatus.Unknown });
 
-        _sheet.FailWriteBeforeStoring = false;
-        _sheet.FailRereadAfterWrite = false;
         queue.SendAgain(id);
         var report = await Send(LastOfDecember);
 
@@ -188,16 +276,15 @@ public sealed class SpendQueueTests : IDisposable
     }
 
     [Fact]
-    public async Task Entry_left_as_sending_becomes_unclear()
+    public async Task Markers_are_removed_after_a_round_with_no_doubt_left()
     {
         _sheet.AddSheet(December);
-        var id = Queue(LastOfDecember).Enqueue(SpendCategory.Daily, "6", null).Entry!.Id;
-        _store.Update(id, entry => entry with { State = PendingState.Sending });
+        Queue(LastOfDecember).Enqueue(SpendCategory.Daily, "1", null);
 
-        var report = await Send(LastOfDecember);
+        await Send(LastOfDecember);
 
-        Assert.Equal(PendingState.Unclear, Assert.Single(report.NewProblems).State);
-        Assert.Empty(_sheet.Writes);
+        Assert.Equal(1, _sheet.MarkerRemovals);
+        Assert.Empty(_sheet.Markers);
     }
 
     [Fact]

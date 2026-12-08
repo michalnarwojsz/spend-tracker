@@ -25,7 +25,7 @@ public sealed record SendReport(
 /// Keeps spends on the phone the moment they are typed and sends them to the spreadsheet later.
 /// Each entry keeps the month sheet of the moment it was typed, so a spend typed on 31 December and sent on
 /// 2 January still goes to "XII 2026". An entry whose send may or may not have reached the spreadsheet is never
-/// sent again by itself: that could add the same amount twice. The user decides.
+/// sent again before the spreadsheet has said, through the entry's marker, that it did not arrive.
 /// </summary>
 public sealed class SpendQueue(IPendingSpendStore store, TimeProvider clock)
 {
@@ -67,35 +67,78 @@ public sealed class SpendQueue(IPendingSpendStore store, TimeProvider clock)
     public bool HasWorkToSend => store.All().Any(entry => entry.State is PendingState.Waiting or PendingState.Blocked);
 
     /// <summary>
-    /// Sends the waiting and blocked entries, the oldest first. Only one send may run at a time; the caller
-    /// makes sure of that.
+    /// How long after a write whose answer was lost the spreadsheet is asked whether it arrived. A request can
+    /// still be on its way inside Google for a while after the phone gave up waiting; asking too early could
+    /// miss it, and sending again would then add the spend twice.
     /// </summary>
-    public async Task<SendReport> SendAsync(AddSpendService addSpend, CancellationToken ct)
+    public static readonly TimeSpan SettleTime = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// Settles entries whose write may have happened, then sends the waiting and blocked entries, the oldest
+    /// first. Every write carries the entry's marker, so each entry ends up saved or not saved, never in doubt.
+    /// Only one send may run at a time; the caller makes sure of that.
+    /// </summary>
+    public async Task<SendReport> SendAsync(ISpendSheet sheet, CancellationToken ct)
     {
+        var addSpend = new AddSpendService(sheet, clock);
         var sent = new List<AddSpendResult>();
         var problems = new List<PendingSpend>();
 
-        // An entry still marked as being sent was cut off in an earlier round, for example when the app was
-        // stopped. Whether it reached the spreadsheet is not known.
-        foreach (var stale in store.All().Where(entry => entry.State == PendingState.Sending))
+        // 1. Entries whose write was sent without an answer. Nothing else is sent until each one is settled:
+        //    a late write could land in the very row another send would pick.
+        foreach (var entry in store.All().Where(entry => entry.State == PendingState.Sending))
         {
-            if (store.Update(stale.Id, entry => entry.State == PendingState.Sending
-                    ? entry with { State = PendingState.Unclear, Problem = AddSpendStatus.Unknown }
-                    : entry) is { State: PendingState.Unclear } unclear)
+            if (entry.SentAt is not { } sentAt)
             {
-                problems.Add(unclear);
+                // From the first version, which wrote no marker. The user decides.
+                if (store.Update(entry.Id, current => current with { State = PendingState.Unclear, Problem = AddSpendStatus.Unknown })
+                    is { } unclear)
+                {
+                    problems.Add(unclear);
+                }
+
+                continue;
+            }
+
+            if (clock.GetUtcNow() - sentAt < SettleTime)
+            {
+                return new SendReport(sent, problems, RetryLater: true);
+            }
+
+            bool arrived;
+            try
+            {
+                arrived = await sheet.HasMarkerAsync(entry.Marker, ct);
+            }
+            catch (Exception e) when (e is SheetAccessDeniedException or SheetUnavailableException or SheetNotFoundException)
+            {
+                return new SendReport(sent, problems, RetryLater: true);
+            }
+
+            if (arrived)
+            {
+                store.Update(entry.Id, _ => null);
+                sent.Add(new AddSpendResult(AddSpendStatus.Saved, entry.SheetName, entry.Category ?? SpendCategory.Daily, entry.Amount));
+            }
+            else
+            {
+                // Surely not in the spreadsheet: it goes again below, like any waiting entry.
+                store.Update(entry.Id, current => current with { State = PendingState.Waiting, Problem = null, SentAt = null });
             }
         }
 
+        // 2. Waiting and blocked entries.
+        var retryLater = false;
         foreach (var candidate in store.All().Where(entry => entry.State is PendingState.Waiting or PendingState.Blocked))
         {
-            // Taken in one step, so an entry removed in the meantime is not sent.
+            // Taken in one step, so an entry removed in the meantime is not sent. The time is kept before the
+            // write starts, so a stop of the app in the middle still leaves an entry that can be settled.
             var before = candidate;
             var entry = store.Update(candidate.Id, current =>
             {
                 before = current;
                 return current.State is PendingState.Waiting or PendingState.Blocked
-                    ? current with { State = PendingState.Sending }
+                    ? current with { State = PendingState.Sending, SentAt = clock.GetUtcNow() }
                     : current;
             });
             if (entry is not { State: PendingState.Sending })
@@ -112,11 +155,11 @@ public sealed class SpendQueue(IPendingSpendStore store, TimeProvider clock)
             {
                 try
                 {
-                    result = await addSpend.AddToSheetAsync(entry.SheetName, category, entry.Amount, entry.Description, ct);
+                    result = await addSpend.AddToSheetAsync(entry.SheetName, category, entry.Amount, entry.Description, entry.Marker, ct);
                 }
                 catch (Exception)
                 {
-                    // Something unexpected after the entry was marked as being sent. A write may have happened.
+                    // Something unexpected after the write may have started. The marker settles it later.
                     result = new AddSpendResult(AddSpendStatus.Unknown, entry.SheetName, category);
                 }
             }
@@ -128,14 +171,23 @@ public sealed class SpendQueue(IPendingSpendStore store, TimeProvider clock)
                     sent.Add(result);
                     break;
 
+                case AddSpendStatus.Unknown:
+                    // Stays "sending" with its time. The next send asks the spreadsheet once the time has passed.
+                    store.Update(entry.Id, current => current with { Problem = AddSpendStatus.Unknown });
+                    retryLater = true;
+                    break;
+
                 case AddSpendStatus.Failed or AddSpendStatus.NoAccess:
                     // Nothing was written. The connection or the access is the problem, so the rest would fail too.
-                    store.Update(entry.Id, current => current with { State = PendingState.Waiting, Problem = result.Status });
-                    return new SendReport(sent, problems, RetryLater: true);
+                    store.Update(entry.Id, current => current with { State = PendingState.Waiting, Problem = result.Status, SentAt = null });
+                    retryLater = true;
+                    break;
 
                 default:
-                    var state = result.Status == AddSpendStatus.Unknown ? PendingState.Unclear : PendingState.Blocked;
-                    var after = store.Update(entry.Id, current => current with { State = state, Problem = result.Status });
+                    var after = store.Update(entry.Id, current => current with
+                    {
+                        State = PendingState.Blocked, Problem = result.Status, SentAt = null,
+                    });
                     if (after is not null && (before.State != after.State || before.Problem != after.Problem))
                     {
                         problems.Add(after);
@@ -143,8 +195,25 @@ public sealed class SpendQueue(IPendingSpendStore store, TimeProvider clock)
 
                     break;
             }
+
+            if (retryLater)
+            {
+                break;
+            }
         }
 
-        return new SendReport(sent, problems, RetryLater: false);
+        // 3. The markers have done their job once no write is in doubt. Leftovers are harmless and go next time.
+        if (sent.Count > 0 && !store.All().Any(entry => entry.State == PendingState.Sending))
+        {
+            try
+            {
+                await sheet.RemoveMarkersAsync(ct);
+            }
+            catch (Exception e) when (e is SheetAccessDeniedException or SheetUnavailableException or SheetNotFoundException)
+            {
+            }
+        }
+
+        return new SendReport(sent, problems, retryLater);
     }
 }

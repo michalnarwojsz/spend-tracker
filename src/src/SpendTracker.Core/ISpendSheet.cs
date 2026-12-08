@@ -16,9 +16,18 @@ public interface ISpendSheet
     /// written cells the look of a single payment: no background and no italic. The amount cell also gets
     /// the number format of the cell above it (when the row is below the first amount row).
     /// The description column must be the column directly left of the amount column.
+    /// When <paramref name="marker"/> is given, the same request leaves that invisible mark in the spreadsheet,
+    /// so <see cref="HasMarkerAsync"/> can later tell for certain whether this write happened.
     /// </summary>
     Task WriteSpendAsync(
-        string sheetName, int row, int amountColumn, decimal amount, int? descriptionColumn, string? description, CancellationToken ct);
+        string sheetName, int row, int amountColumn, decimal amount, int? descriptionColumn, string? description, string? marker,
+        CancellationToken ct);
+
+    /// <summary>True when a write with this marker is in the spreadsheet. Throws when the spreadsheet cannot answer.</summary>
+    Task<bool> HasMarkerAsync(string marker, CancellationToken ct);
+
+    /// <summary>Removes every marker the app left. Call it only when no write with a marker is still in doubt.</summary>
+    Task RemoveMarkersAsync(CancellationToken ct);
 
     /// <summary>The calculated value of the total in row 1 of the column.</summary>
     Task<decimal> ReadTotalAsync(string sheetName, int column, CancellationToken ct);

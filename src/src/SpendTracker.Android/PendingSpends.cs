@@ -91,20 +91,29 @@ internal static class PendingSpends
 [global::Android.Runtime.Register("com.spendtracker.app.SendSpendsWorker")]
 public sealed class SendSpendsWorker(Context context, WorkerParameters workerParams) : Worker(context, workerParams)
 {
+    // Android may stop a job and start the next one while the stopped one's code is still running. Both are in
+    // this process, so this lock makes the second wait: two sends never run at once.
+    private static readonly SemaphoreSlim s_sendLock = new(1, 1);
+
     public override Result DoWork()
     {
         var context = ApplicationContext!;
         SendReport report;
+        s_sendLock.Wait();
         try
         {
             report = Task.Run(() => PendingSpends.Queue(context)
-                    .SendAsync(AppConfig.Get(context).AddSpend, CancellationToken.None))
+                    .SendAsync(AppConfig.Get(context).SpendSheet, CancellationToken.None))
                 .GetAwaiter().GetResult();
         }
         catch (Exception)
         {
             // The app could not start sending, for example without its private files. The entries stay as they are.
             return Result.InvokeRetry()!;
+        }
+        finally
+        {
+            s_sendLock.Release();
         }
 
         PendingSpends.Notify(context, report.NewProblems);

@@ -11,6 +11,12 @@ namespace SpendTracker.GoogleSheets;
 /// </summary>
 public sealed class GoogleSpendSheet(GoogleSpreadsheet spreadsheet) : ISpendSheet
 {
+    /// <summary>
+    /// The key of the app's markers: developer metadata on the row of a written amount, not visible in the
+    /// sheet. Its value is the id of the spend.
+    /// </summary>
+    private const string MarkerKey = "spendtracker.spend";
+
     /// <param name="serviceAccountJson">The key file of the service account. Read fully here; the caller may close it afterwards.</param>
     /// <param name="spreadsheetId">The id of the spreadsheet, taken from its web address.</param>
     public GoogleSpendSheet(Stream serviceAccountJson, string spreadsheetId)
@@ -22,7 +28,8 @@ public sealed class GoogleSpendSheet(GoogleSpreadsheet spreadsheet) : ISpendShee
         => GoogleSpreadsheet.GuardAsync(() => spreadsheet.ReadColumnsAsync(sheetName, firstColumn, lastColumn, ct));
 
     public Task WriteSpendAsync(
-        string sheetName, int row, int amountColumn, decimal amount, int? descriptionColumn, string? description, CancellationToken ct)
+        string sheetName, int row, int amountColumn, decimal amount, int? descriptionColumn, string? description, string? marker,
+        CancellationToken ct)
     {
         var withDescription = !string.IsNullOrEmpty(description);
         if (withDescription && descriptionColumn != amountColumn - 1)
@@ -83,11 +90,63 @@ public sealed class GoogleSpendSheet(GoogleSpreadsheet spreadsheet) : ISpendShee
                     Fields = fields,
                 },
             };
-            var body = new BatchUpdateSpreadsheetRequest { Requests = [request] };
+            var requests = new List<Request> { request };
+            if (marker is not null)
+            {
+                // In the same request as the amount, and Google applies all of a request or none of it:
+                // the marker is in the spreadsheet exactly when the amount is.
+                requests.Add(new Request
+                {
+                    CreateDeveloperMetadata = new CreateDeveloperMetadataRequest
+                    {
+                        DeveloperMetadata = new DeveloperMetadata
+                        {
+                            MetadataKey = MarkerKey,
+                            MetadataValue = marker,
+                            Visibility = "DOCUMENT",
+                            Location = new DeveloperMetadataLocation
+                            {
+                                DimensionRange = new DimensionRange
+                                {
+                                    SheetId = sheetId, Dimension = "ROWS", StartIndex = row - 1, EndIndex = row,
+                                },
+                            },
+                        },
+                    },
+                });
+            }
+
+            var body = new BatchUpdateSpreadsheetRequest { Requests = requests };
             await service.Spreadsheets.BatchUpdate(body, spreadsheet.Id).ExecuteAsync(ct);
             return null;
         });
     }
+
+    public Task<bool> HasMarkerAsync(string marker, CancellationToken ct)
+        => GoogleSpreadsheet.GuardAsync(async () =>
+        {
+            var search = new SearchDeveloperMetadataRequest
+            {
+                DataFilters = [new DataFilter { DeveloperMetadataLookup = new DeveloperMetadataLookup { MetadataKey = MarkerKey, MetadataValue = marker } }],
+            };
+            var response = await spreadsheet.GetService().Spreadsheets.DeveloperMetadata.Search(search, spreadsheet.Id).ExecuteAsync(ct);
+            return response.MatchedDeveloperMetadata is { Count: > 0 };
+        });
+
+    public Task RemoveMarkersAsync(CancellationToken ct)
+        => GoogleSpreadsheet.GuardAsync<object?>(async () =>
+        {
+            var request = new Request
+            {
+                DeleteDeveloperMetadata = new DeleteDeveloperMetadataRequest
+                {
+                    DataFilter = new DataFilter { DeveloperMetadataLookup = new DeveloperMetadataLookup { MetadataKey = MarkerKey } },
+                },
+            };
+            var body = new BatchUpdateSpreadsheetRequest { Requests = [request] };
+            await spreadsheet.GetService().Spreadsheets.BatchUpdate(body, spreadsheet.Id).ExecuteAsync(ct);
+            return null;
+        });
 
     public Task<decimal> ReadTotalAsync(string sheetName, int column, CancellationToken ct)
         => GoogleSpreadsheet.GuardAsync(async () =>

@@ -7,13 +7,19 @@ public enum PendingState
     /// <summary>Not sent yet. Sent at the next chance.</summary>
     Waiting,
 
-    /// <summary>Being sent right now. Found in this state later, it means the send was cut off.</summary>
+    /// <summary>
+    /// Its write was sent at <see cref="PendingSpend.SentAt"/> and the answer is not in yet. The write carries the
+    /// entry's id as a marker, so the next send asks the spreadsheet whether it arrived: then it is saved, or sent again.
+    /// </summary>
     Sending,
 
     /// <summary>The spreadsheet refused it for a reason the user can fix, such as a missing sheet. Tried again at every send.</summary>
     Blocked,
 
-    /// <summary>It is not known whether it reached the spreadsheet. Never sent again unless the user says so.</summary>
+    /// <summary>
+    /// Only for entries from the first version, which wrote no marker: it is not known whether it reached the
+    /// spreadsheet. Never sent again unless the user says so. New entries never get this state.
+    /// </summary>
     Unclear,
 }
 
@@ -29,8 +35,13 @@ public sealed record PendingSpend(
     string? Description,
     DateTimeOffset CreatedAt,
     PendingState State = PendingState.Waiting,
-    AddSpendStatus? Problem = null)
+    AddSpendStatus? Problem = null,
+    DateTimeOffset? SentAt = null)
 {
+    /// <summary>The marker written with the amount, so the spreadsheet can say for certain whether it arrived.</summary>
+    [JsonIgnore]
+    public string Marker => Id.ToString("N");
+
     /// <summary>The category, or null when no category has this header any more.</summary>
     [JsonIgnore]
     public SpendCategory? Category => SpendCategory.All.FirstOrDefault(category => category.Header == CategoryHeader);

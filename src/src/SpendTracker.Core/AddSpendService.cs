@@ -24,15 +24,20 @@ public sealed class AddSpendService(ISpendSheet sheet, TimeProvider clock)
             return new AddSpendResult(AddSpendStatus.InvalidAmount, sheetName, category);
         }
 
-        return await AddToSheetAsync(sheetName, category, amount, description, ct);
+        return await AddToSheetAsync(sheetName, category, amount, description, marker: null, ct);
     }
 
     /// <summary>
     /// Adds an amount that was already read to the given month sheet. Used for entries kept on the phone,
     /// which go to the sheet of the month they were typed in, whenever they are sent.
     /// </summary>
+    /// <param name="marker">
+    /// An id written together with the amount, in the same request. With a marker, a write whose outcome is
+    /// not known is not checked here but gives <see cref="AddSpendStatus.Unknown"/> at once: the caller asks
+    /// <see cref="ISpendSheet.HasMarkerAsync"/> later, when any late request has surely arrived, and gets a sure answer.
+    /// </param>
     public async Task<AddSpendResult> AddToSheetAsync(
-        string sheetName, SpendCategory category, decimal amount, string? description, CancellationToken ct)
+        string sheetName, SpendCategory category, decimal amount, string? description, string? marker, CancellationToken ct)
     {
         if (amount <= 0m)
         {
@@ -88,7 +93,7 @@ public sealed class AddSpendService(ISpendSheet sheet, TimeProvider clock)
 
         try
         {
-            await sheet.WriteSpendAsync(sheetName, row, category.AmountColumn, amount, category.DescriptionColumn, note, ct);
+            await sheet.WriteSpendAsync(sheetName, row, category.AmountColumn, amount, category.DescriptionColumn, note, marker, ct);
         }
         catch (SheetNotFoundException)
         {
@@ -98,6 +103,10 @@ public sealed class AddSpendService(ISpendSheet sheet, TimeProvider clock)
         {
             return new AddSpendResult(AddSpendStatus.NoAccess, sheetName, category);
         }
+        catch (SheetUnavailableException) when (marker is not null)
+        {
+            return new AddSpendResult(AddSpendStatus.Unknown, sheetName, category, Row: row);
+        }
         catch (SheetUnavailableException)
         {
             // The outcome of the write is not known. Look at the cell to find out.
@@ -106,6 +115,12 @@ public sealed class AddSpendService(ISpendSheet sheet, TimeProvider clock)
             {
                 return new AddSpendResult(status, sheetName, category);
             }
+        }
+
+        if (marker is not null)
+        {
+            // Sent in the background: nobody sees the total, so it is not read.
+            return new AddSpendResult(AddSpendStatus.Saved, sheetName, category, amount, null, row);
         }
 
         decimal? total;

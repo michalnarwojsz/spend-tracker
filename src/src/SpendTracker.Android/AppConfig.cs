@@ -19,12 +19,15 @@ internal sealed class AppConfig
     private AppConfig(GoogleSpreadsheet spreadsheet)
     {
         SpreadsheetId = spreadsheet.Id;
-        AddSpend = new AddSpendService(new GoogleSpendSheet(spreadsheet), TimeProvider.System);
+        SpendSheet = new GoogleSpendSheet(spreadsheet);
+        AddSpend = new AddSpendService(SpendSheet, TimeProvider.System);
         Months = new MonthSheetsService(new GoogleMonthSheets(spreadsheet), TimeProvider.System);
         Payments = new RegularPaymentsService(new GoogleRegularPayments(spreadsheet), TimeProvider.System);
     }
 
     public string SpreadsheetId { get; }
+
+    public ISpendSheet SpendSheet { get; }
 
     public AddSpendService AddSpend { get; }
 

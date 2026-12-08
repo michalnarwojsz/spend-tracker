@@ -26,6 +26,11 @@ internal sealed class FakeSpendSheet : ISpendSheet
     /// <summary>Every write that reached the spreadsheet, whatever was reported afterwards.</summary>
     public List<(string Sheet, int Column, int Row, decimal Amount, string? Description)> Writes { get; } = [];
 
+    /// <summary>The markers written with amounts, as the spreadsheet holds them.</summary>
+    public HashSet<string> Markers { get; } = [];
+
+    public int MarkerRemovals { get; private set; }
+
     public int ReadCount { get; private set; }
     public int WriteAttempts { get; private set; }
 
@@ -102,7 +107,8 @@ internal sealed class FakeSpendSheet : ISpendSheet
     }
 
     public Task WriteSpendAsync(
-        string sheetName, int row, int amountColumn, decimal amount, int? descriptionColumn, string? description, CancellationToken ct)
+        string sheetName, int row, int amountColumn, decimal amount, int? descriptionColumn, string? description, string? marker,
+        CancellationToken ct)
     {
         WriteAttempts++;
         if (DenyAccess)
@@ -129,11 +135,38 @@ internal sealed class FakeSpendSheet : ISpendSheet
         }
 
         Writes.Add((sheetName, amountColumn, row, amount, description));
+        if (marker is not null)
+        {
+            Markers.Add(marker);
+        }
+
         if (FailWriteAfterStoring)
         {
             throw new SheetUnavailableException(new IOException("connection dropped"));
         }
 
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> HasMarkerAsync(string marker, CancellationToken ct)
+    {
+        if (DenyAccess)
+        {
+            throw new SheetAccessDeniedException(new InvalidOperationException("denied"));
+        }
+
+        if (FailReads)
+        {
+            throw new SheetUnavailableException(new IOException("no network"));
+        }
+
+        return Task.FromResult(Markers.Contains(marker));
+    }
+
+    public Task RemoveMarkersAsync(CancellationToken ct)
+    {
+        MarkerRemovals++;
+        Markers.Clear();
         return Task.CompletedTask;
     }
 

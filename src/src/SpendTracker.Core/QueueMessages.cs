@@ -68,6 +68,9 @@ public static class QueueMessages
             => $"It is not known whether {Money(entry.Amount)} for {entry.CategoryHeader} reached \"{entry.SheetName}\". "
                + "Check the sheet. Send it again only if it is not there.",
         PendingState.Blocked => $"{Reason(entry)}. It is tried again every time the app sends.",
+        PendingState.Sending when entry.Problem == AddSpendStatus.Unknown
+            => $"The answer to sending {Money(entry.Amount)} for {entry.CategoryHeader} was lost. In a few minutes the app asks "
+               + $"\"{entry.SheetName}\" whether it arrived, and sends it again only if it did not.",
         _ => $"{Money(entry.Amount)} for {entry.CategoryHeader} goes to \"{entry.SheetName}\" when there is a connection.",
     };
 
@@ -75,7 +78,8 @@ public static class QueueMessages
     {
         if (entry.State == PendingState.Sending)
         {
-            return "Sending…";
+            // Sent without an answer: the app asks the spreadsheet whether it arrived, then saves or sends again.
+            return entry.Problem == AddSpendStatus.Unknown ? "Checking that it arrived…" : "Sending…";
         }
 
         if (entry.State == PendingState.Unclear)
